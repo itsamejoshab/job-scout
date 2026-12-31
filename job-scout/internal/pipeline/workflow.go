@@ -29,24 +29,26 @@ const (
 	// SignalJobsAvailable wakes an idle dispatcher. It carries no payload.
 	SignalJobsAvailable = "JobsAvailable"
 
-	ActivityListDueProviders        = "list_due_providers"
-	ActivityScrapeProviderLinkedIn  = "scrape_provider_linkedin"
-	ActivityScrapeProviderDice      = "scrape_provider_dice"
-	ActivityScrapeProviderIndeed    = "scrape_provider_indeed"
-	ActivityScrapeProviderFantastic = "scrape_provider_fantastic"
-	ActivityWakeFilterPending       = "wake_filter_pending"
-	ActivityWakeProcessPending      = "wake_process_pending"
-	ActivityLoadNextPendingJob      = "load_next_pending_job"
-	ActivityLoadNextNeedsDetailJob  = "load_next_needs_detail_job"
-	ActivityFilterPendingJob        = "filter_pending_job"
-	ActivityLoadProcessJob          = "load_process_job"
-	ActivityLoadFilterLists         = "load_filter_lists"
-	ActivityGetJobDescription       = "get_job_description"
-	ActivitySaveJobFilterResult     = "save_job_filter_result"
-	ActivityClaimNotificationBatch  = "claim_notification_batch"
-	ActivitySendNotification        = "send_notification"
-	ActivityFinishNotificationBatch = "finish_notification_batch"
-	ActivityNotificationStatus      = "notification_status"
+	ActivityListDueProviders           = "list_due_providers"
+	ActivityScrapeProviderLinkedIn     = "scrape_provider_linkedin"
+	ActivityScrapeProviderDice         = "scrape_provider_dice"
+	ActivityScrapeProviderIndeed       = "scrape_provider_indeed"
+	ActivityScrapeProviderFantastic    = "scrape_provider_fantastic"
+	ActivityScrapeProviderZipRecruiter = "scrape_provider_ziprecruiter"
+	ActivityScrapeProviderGlassdoor    = "scrape_provider_glassdoor"
+	ActivityWakeFilterPending          = "wake_filter_pending"
+	ActivityWakeProcessPending         = "wake_process_pending"
+	ActivityLoadNextPendingJob         = "load_next_pending_job"
+	ActivityLoadNextNeedsDetailJob     = "load_next_needs_detail_job"
+	ActivityFilterPendingJob           = "filter_pending_job"
+	ActivityLoadProcessJob             = "load_process_job"
+	ActivityLoadFilterLists            = "load_filter_lists"
+	ActivityGetJobDescription          = "get_job_description"
+	ActivitySaveJobFilterResult        = "save_job_filter_result"
+	ActivityClaimNotificationBatch     = "claim_notification_batch"
+	ActivitySendNotification           = "send_notification"
+	ActivityFinishNotificationBatch    = "finish_notification_batch"
+	ActivityNotificationStatus         = "notification_status"
 )
 
 const (
@@ -120,7 +122,7 @@ func ScrapeProviderTaskQueue(source string) string {
 	switch source {
 	case "LINKEDIN":
 		return config.LinkedInScrapeTaskQueue
-	case "DICE", "INDEED", "FANTASTIC":
+	case "DICE", "INDEED", "FANTASTIC", "ZIPRECRUITER", "GLASSDOOR":
 		return config.ApifyScrapeTaskQueue
 	default:
 		return config.TaskQueue
@@ -138,6 +140,10 @@ func ScrapeProviderActivityName(source string) string {
 		return ActivityScrapeProviderIndeed
 	case "FANTASTIC":
 		return ActivityScrapeProviderFantastic
+	case "ZIPRECRUITER":
+		return ActivityScrapeProviderZipRecruiter
+	case "GLASSDOOR":
+		return ActivityScrapeProviderGlassdoor
 	default:
 		return ActivityScrapeProviderLinkedIn
 	}

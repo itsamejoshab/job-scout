@@ -134,6 +134,10 @@ func (s *Service) newProvider(source db.JobSource, settings db.ScraperSettings) 
 		return NewDice(settings, s.apifyClient(), s.ApifyBudgetCents), nil
 	case db.SourceFantastic:
 		return NewFantastic(settings, s.apifyClient(), s.ApifyBudgetCents), nil
+	case db.SourceZipRecruiter:
+		return NewZipRecruiter(settings, s.apifyClient(), s.ApifyBudgetCents), nil
+	case db.SourceGlassdoor:
+		return NewGlassdoor(settings, s.apifyClient(), s.ApifyBudgetCents), nil
 	default:
 		return nil, fmt.Errorf("no scraper available for job source: %s", source)
 	}
@@ -402,7 +406,7 @@ queryLoop:
 			jobs, err := provider.ScrapeJobs(ctx, query)
 			searchContext := querySearchContext(source, query)
 			stampSearchContext(jobs, searchContext)
-			if source != db.SourceIndeed {
+			if source != db.SourceIndeed && source != db.SourceZipRecruiter && source != db.SourceGlassdoor {
 				stampSearchIntention(jobs, DeriveSearchIntention(source, query, ""))
 			}
 			slog.Debug("search completed", "source", source, "round", round+1, "search_context", searchContext, "matches", len(jobs))
@@ -424,7 +428,7 @@ queryLoop:
 }
 
 func isApifySource(source db.JobSource) bool {
-	return source == db.SourceDice || source == db.SourceIndeed || source == db.SourceFantastic
+	return source == db.SourceDice || source == db.SourceIndeed || source == db.SourceFantastic || source == db.SourceZipRecruiter || source == db.SourceGlassdoor
 }
 
 func attachApifyStartLock(provider Provider, conn *sql.Conn, sleepFn func(context.Context, time.Duration) error) {
@@ -463,6 +467,10 @@ func attachApifyStartLock(provider Provider, conn *sql.Conn, sleepFn func(contex
 	case *IndeedScraper:
 		p.AroundStart = around
 	case *FantasticScraper:
+		p.AroundStart = around
+	case *ZipRecruiterScraper:
+		p.AroundStart = around
+	case *GlassdoorScraper:
 		p.AroundStart = around
 	}
 }
@@ -671,6 +679,23 @@ func querySearchContext(source db.JobSource, query map[string]string) string {
 			query["keywords"],
 			query["location"],
 			query["aiWorkArrangementFilter"],
+		)
+	case db.SourceZipRecruiter:
+		return fmt.Sprintf(
+			`query keywords=%q location=%q include_remote=%q include_hybrid=%q radius=%q`,
+			query["keywords"],
+			query["location"],
+			query["include_remote"],
+			query["include_hybrid"],
+			query["radius"],
+		)
+	case db.SourceGlassdoor:
+		return fmt.Sprintf(
+			`query keywords=%q location=%q include_remote=%q radius=%q`,
+			query["keywords"],
+			query["location"],
+			query["include_remote"],
+			query["radius"],
 		)
 	default:
 		return fmt.Sprintf(

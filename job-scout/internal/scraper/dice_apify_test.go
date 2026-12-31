@@ -482,7 +482,7 @@ func TestMapDiceItem_AliasesCanonicalURLRemoteAndDates(t *testing.T) {
 	t.Run("live_missing_location_falls_back_and_maps", func(t *testing.T) {
 		job, ok := MapDiceItem(map[string]any{
 			"title": "Desktop Support", "company": "Redacted Company",
-			"url": "https://www.dice.com/job-detail/live-noloc",
+			"url":              "https://www.dice.com/job-detail/live-noloc",
 			"description_text": "Support desktops.",
 			"posted":           "2026-09-19T15:04:05Z",
 			"workSetting":      "Remote",
@@ -598,7 +598,9 @@ func (f *apifyFake) server() *httptest.Server {
 		case r.Method == http.MethodPost && strings.HasSuffix(r.URL.Path, "/runs") &&
 			(strings.Contains(r.URL.Path, "Dice-Job-Scraper") ||
 				strings.Contains(r.URL.Path, "indeed-scraper") ||
-				strings.Contains(r.URL.Path, "career-site-job-listing-feed")):
+				strings.Contains(r.URL.Path, "career-site-job-listing-feed") ||
+				strings.Contains(r.URL.Path, "ziprecruiter-scraper-ppe") ||
+				strings.Contains(r.URL.Path, "glassdoor-jobs-scraper")):
 			f.startCount.Add(1)
 			select {
 			case f.enteredStart <- struct{}{}:

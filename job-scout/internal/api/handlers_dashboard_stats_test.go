@@ -184,6 +184,20 @@ func TestDashboardStats_AggregatesProvidersAndDailySeries(t *testing.T) {
 	if !fantastic.Implemented {
 		t.Error("FANTASTIC implemented = false, want true")
 	}
+	ziprecruiter, ok := providers["ZIPRECRUITER"]
+	if !ok {
+		t.Fatal("providers must include ZIPRECRUITER from scraper_settings")
+	}
+	if !ziprecruiter.Implemented {
+		t.Error("ZIPRECRUITER implemented = false, want true")
+	}
+	glassdoor, ok := providers["GLASSDOOR"]
+	if !ok {
+		t.Fatal("providers must include GLASSDOOR from scraper_settings")
+	}
+	if !glassdoor.Implemented {
+		t.Error("GLASSDOOR implemented = false, want true")
+	}
 	if indeed.Enabled {
 		t.Error("INDEED enabled = true, want false")
 	}
@@ -452,6 +466,22 @@ func TestDashboardStats_ApifyBudgetTokenMissingNoHTTP(t *testing.T) {
 	})
 	fantasticBudget := requireApifyBudget(t, providers["FANTASTIC"])
 	assertApifyBudget(t, fantasticBudget, budgetExpect{
+		reason:  "token_missing",
+		blocked: true,
+		start:   "2026-09-21T00:00:00Z",
+		end:     "2026-10-21T00:00:00Z",
+		limit:   "1.00",
+	})
+	zipRecruiterBudget := requireApifyBudget(t, providers["ZIPRECRUITER"])
+	assertApifyBudget(t, zipRecruiterBudget, budgetExpect{
+		reason:  "token_missing",
+		blocked: true,
+		start:   "2026-09-21T00:00:00Z",
+		end:     "2026-10-21T00:00:00Z",
+		limit:   "1.00",
+	})
+	glassdoorBudget := requireApifyBudget(t, providers["GLASSDOOR"])
+	assertApifyBudget(t, glassdoorBudget, budgetExpect{
 		reason:  "token_missing",
 		blocked: true,
 		start:   "2026-09-21T00:00:00Z",

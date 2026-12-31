@@ -18,23 +18,25 @@ import (
 )
 
 const (
-	ApifyLockRetryDelay     = 500 * time.Millisecond
-	ApifyLockKey            = "APIFY"
-	ApifyDefaultBaseURL     = "https://api.apify.com"
-	ApifyDiceActorID        = "shahidirfan~Dice-Job-Scraper"
-	ApifyIndeedActorID      = "borderline~indeed-scraper"
-	ApifyFantasticActorID   = "fantastic-jobs~career-site-job-listing-feed"
-	ApifyPollInterval       = 2 * time.Second
-	ApifyPollTimeout        = 12 * time.Minute
-	ApifyUsageWait          = 15 * time.Second
-	ApifyDatasetPageSize    = 1000
-	ApifyAbortTimeout       = 5 * time.Second
-	ApifyGETAttempts        = 4
-	ApifyGETBackoff         = time.Second
-	DiceMinRemainingStart   = 13 * time.Minute
-	ApifyBudgetViewCacheTTL = 60 * time.Second
-	ApifyBudgetViewTimeout  = 2 * time.Second
-	ApifySetupMessage       = "Create an Apify account and set APIFY_API_TOKEN in job-scout/.env to enable this provider."
+	ApifyLockRetryDelay      = 500 * time.Millisecond
+	ApifyLockKey             = "APIFY"
+	ApifyDefaultBaseURL      = "https://api.apify.com"
+	ApifyDiceActorID         = "shahidirfan~Dice-Job-Scraper"
+	ApifyIndeedActorID       = "borderline~indeed-scraper"
+	ApifyFantasticActorID    = "fantastic-jobs~career-site-job-listing-feed"
+	ApifyZipRecruiterActorID = "silentflow~ziprecruiter-scraper-ppe"
+	ApifyGlassdoorActorID    = "valig~glassdoor-jobs-scraper"
+	ApifyPollInterval        = 2 * time.Second
+	ApifyPollTimeout         = 12 * time.Minute
+	ApifyUsageWait           = 15 * time.Second
+	ApifyDatasetPageSize     = 1000
+	ApifyAbortTimeout        = 5 * time.Second
+	ApifyGETAttempts         = 4
+	ApifyGETBackoff          = time.Second
+	DiceMinRemainingStart    = 13 * time.Minute
+	ApifyBudgetViewCacheTTL  = 60 * time.Second
+	ApifyBudgetViewTimeout   = 2 * time.Second
+	ApifySetupMessage        = "Create an Apify account and set APIFY_API_TOKEN in job-scout/.env to enable this provider."
 )
 
 const (

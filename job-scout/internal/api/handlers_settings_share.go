@@ -24,6 +24,20 @@ var providerQueryFields = map[db.JobSource]map[string]struct{}{
 		"keywords": {}, "location": {}, "include_remote": {}, "include_hybrid": {}, "radius": {},
 	},
 	db.SourceFantastic: {"keywords": {}, "location": {}},
+	db.SourceZipRecruiter: {
+		"keywords": {}, "location": {}, "include_remote": {}, "include_hybrid": {}, "radius": {},
+	},
+	db.SourceGlassdoor: {
+		"keywords": {}, "location": {}, "include_remote": {}, "radius": {},
+	},
+}
+
+var zipRecruiterOptionFields = map[string]struct{}{
+	"jobType": {}, "postedWithin": {}, "maxItems": {}, "includeDetails": {}, "sort": {},
+}
+
+var glassdoorOptionFields = map[string]struct{}{
+	"daysOld": {}, "limit": {}, "sortBy": {},
 }
 
 var indeedOptionFields = map[string]struct{}{
@@ -171,6 +185,13 @@ func shareableProvider(row db.ScraperSettings) settingshare.Provider {
 			item["include_remote"] = storedFlag(query["include_remote"])
 			item["include_hybrid"] = storedFlag(query["include_hybrid"])
 			item["radius"] = query["radius"]
+		case db.SourceZipRecruiter:
+			item["include_remote"] = storedFlag(query["include_remote"])
+			item["include_hybrid"] = storedFlag(query["include_hybrid"])
+			item["radius"] = query["radius"]
+		case db.SourceGlassdoor:
+			item["include_remote"] = storedFlag(query["include_remote"])
+			item["radius"] = query["radius"]
 		case db.SourceFantastic:
 		}
 		queries = append(queries, item)
@@ -198,6 +219,20 @@ func shareableProvider(row db.ScraperSettings) settingshare.Provider {
 			opts = db.DefaultFantasticOptions()
 		}
 		out.ProviderOptions = db.FantasticOptionsMap(opts)
+	}
+	if row.JobSource == db.SourceZipRecruiter {
+		opts, err := db.ParseZipRecruiterOptions(row.ProviderOptions)
+		if err != nil {
+			opts = db.DefaultZipRecruiterOptions()
+		}
+		out.ProviderOptions = db.ZipRecruiterOptionsMap(opts)
+	}
+	if row.JobSource == db.SourceGlassdoor {
+		opts, err := db.ParseGlassdoorOptions(row.ProviderOptions)
+		if err != nil {
+			opts = db.DefaultGlassdoorOptions()
+		}
+		out.ProviderOptions = db.GlassdoorOptionsMap(opts)
 	}
 	return out
 }
@@ -307,7 +342,7 @@ func rejectUnknownShareFields(source db.JobSource, provider settingshare.Provide
 			}
 		}
 	}
-	if source != db.SourceIndeed && source != db.SourceFantastic {
+	if source != db.SourceIndeed && source != db.SourceFantastic && source != db.SourceZipRecruiter && source != db.SourceGlassdoor {
 		if len(provider.ProviderOptions) > 0 {
 			return fmt.Errorf("%s must not include provider_options", source)
 		}
@@ -316,6 +351,22 @@ func rejectUnknownShareFields(source db.JobSource, provider settingshare.Provide
 	if source == db.SourceIndeed {
 		for key := range provider.ProviderOptions {
 			if _, known := indeedOptionFields[key]; !known {
+				return fmt.Errorf("%s provider_options has unknown field %s", source, key)
+			}
+		}
+		return nil
+	}
+	if source == db.SourceZipRecruiter {
+		for key := range provider.ProviderOptions {
+			if _, known := zipRecruiterOptionFields[key]; !known {
+				return fmt.Errorf("%s provider_options has unknown field %s", source, key)
+			}
+		}
+		return nil
+	}
+	if source == db.SourceGlassdoor {
+		for key := range provider.ProviderOptions {
+			if _, known := glassdoorOptionFields[key]; !known {
 				return fmt.Errorf("%s provider_options has unknown field %s", source, key)
 			}
 		}
