@@ -110,5 +110,77 @@
         }
       ]
     }
+  },
+  {
+    "job_source": "ZIPRECRUITER",
+    "search_queries": [
+      {
+        "keywords": "Desktop or Endpoint or Application Support",
+        "location": "Port Orange, FL",
+        "include_remote": "false",
+        "include_hybrid": "false",
+        "radius": "25"
+      },
+      {
+        "keywords": "Desktop or Endpoint or Application Support",
+        "location": "Remote",
+        "include_remote": "true",
+        "include_hybrid": "false",
+        "radius": "25"
+      }
+    ],
+    "global_searches": [],
+    "timespan_code": "today",
+    "pages_to_scrape": 3,
+    "rounds": 1,
+    "enabled": true,
+    "scrape_interval_seconds": 43200,
+    "provider_options": {
+      "jobType": "full_time",
+      "postedWithin": "today",
+      "maxItems": 50,
+      "includeDetails": true,
+      "sort": "date"
+    }
+  },
+  {
+    "job_source": "GLASSDOOR",
+    "search_queries": [
+      {
+        "keywords": "Desktop Support",
+        "location": "Port Orange, FL",
+        "include_remote": "false",
+        "radius": "25"
+      },
+      {
+        "keywords": "Application Support",
+        "location": "Port Orange, FL",
+        "include_remote": "false",
+        "radius": "25"
+      },
+      {
+        "keywords": "Desktop Support",
+        "location": "United States",
+        "include_remote": "true",
+        "radius": "25"
+      },
+      {
+        "keywords": "Application Support",
+        "location": "United States",
+        "include_remote": "true",
+        "radius": "25"
+      }
+    ],
+    "global_searches": [],
+    "timespan_code": "1",
+    "pages_to_scrape": 1,
+    "rounds": 1,
+    "enabled": true,
+    "scrape_interval_seconds": 43200,
+    "provider_options": {
+      "daysOld": 1,
+      "limit": 25,
+      "sortBy": "date_desc"
+    }
   }
 ]

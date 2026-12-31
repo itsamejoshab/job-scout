@@ -49,11 +49,13 @@ func RegisterMain(r Registrar, acts *Activities) {
 	r.RegisterActivityWithOptions(acts.notification_status, activity.RegisterOptions{Name: ActivityNotificationStatus})
 }
 
-// RegisterApifyScrapeActivities attaches Dice, Indeed, and Fantastic scrape activities.
+// RegisterApifyScrapeActivities attaches Dice, Indeed, Fantastic, ZipRecruiter, and Glassdoor scrape activities.
 func RegisterApifyScrapeActivities(r Registrar, acts *Activities) {
 	r.RegisterActivityWithOptions(acts.scrape_provider, activity.RegisterOptions{Name: ActivityScrapeProviderDice})
 	r.RegisterActivityWithOptions(acts.scrape_provider, activity.RegisterOptions{Name: ActivityScrapeProviderIndeed})
 	r.RegisterActivityWithOptions(acts.scrape_provider, activity.RegisterOptions{Name: ActivityScrapeProviderFantastic})
+	r.RegisterActivityWithOptions(acts.scrape_provider, activity.RegisterOptions{Name: ActivityScrapeProviderZipRecruiter})
+	r.RegisterActivityWithOptions(acts.scrape_provider, activity.RegisterOptions{Name: ActivityScrapeProviderGlassdoor})
 }
 
 // RegisterLinkedInScrapeActivities attaches the LinkedIn scrape activity.

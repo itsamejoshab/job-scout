@@ -163,6 +163,98 @@ func TestMigrateAndSeed_LinkedInEnabledIndeedDisabled(t *testing.T) {
 	if !containsSource(sources, "FANTASTIC") {
 		t.Errorf("AllJobSources = %v, want FANTASTIC", sources)
 	}
+	if !containsSource(sources, "ZIPRECRUITER") {
+		t.Errorf("AllJobSources = %v, want ZIPRECRUITER", sources)
+	}
+	if !containsSource(sources, "GLASSDOOR") {
+		t.Errorf("AllJobSources = %v, want GLASSDOOR", sources)
+	}
+	parsedGlass, err := ParseJobSource("glassdoor")
+	if err != nil {
+		t.Fatalf("ParseJobSource GLASSDOOR: %v", err)
+	}
+	if parsedGlass != "GLASSDOOR" {
+		t.Errorf("ParseJobSource glassdoor = %q, want GLASSDOOR", parsedGlass)
+	}
+	glassdoor, err := GetScraperSettings(ctx, pool, SourceGlassdoor)
+	if err != nil {
+		t.Fatalf("GetScraperSettings Glassdoor: %v", err)
+	}
+	if glassdoor == nil {
+		t.Fatal("Glassdoor scraper_settings missing after seed")
+	}
+	if !glassdoor.Enabled {
+		t.Error("Glassdoor enabled = false, want true in seed JSON")
+	}
+	if glassdoor.ScrapeIntervalSeconds != 43200 {
+		t.Errorf("Glassdoor scrape_interval_seconds = %d, want 43200", glassdoor.ScrapeIntervalSeconds)
+	}
+	if glassdoor.TimespanCode != "1" || glassdoor.PagesToScrape != 1 || glassdoor.Rounds != 1 {
+		t.Errorf("Glassdoor seed timespan/pages/rounds = %#v", glassdoor)
+	}
+	if !reflect.DeepEqual(glassdoor.GlobalSearches, []string{}) {
+		t.Errorf("Glassdoor global_searches = %#v, want empty list", glassdoor.GlobalSearches)
+	}
+	if len(glassdoor.SearchQueries) != 4 {
+		t.Fatalf("Glassdoor seed search_queries len = %d, want 4", len(glassdoor.SearchQueries))
+	}
+	if glassdoor.SearchQueries[0]["keywords"] != "Desktop Support" ||
+		glassdoor.SearchQueries[0]["location"] != "Port Orange, FL" ||
+		glassdoor.SearchQueries[0]["include_remote"] != "false" ||
+		glassdoor.SearchQueries[0]["radius"] != "25" ||
+		glassdoor.SearchQueries[2]["location"] != "United States" ||
+		glassdoor.SearchQueries[2]["include_remote"] != "true" {
+		t.Errorf("Glassdoor seed search_queries = %#v", glassdoor.SearchQueries)
+	}
+	glassOpts, err := ParseGlassdoorOptions(glassdoor.ProviderOptions)
+	if err != nil {
+		t.Fatalf("parse Glassdoor options: %v", err)
+	}
+	if glassOpts != DefaultGlassdoorOptions() {
+		t.Errorf("Glassdoor provider_options = %#v, want %#v", glassOpts, DefaultGlassdoorOptions())
+	}
+	parsedZip, err := ParseJobSource("ziprecruiter")
+	if err != nil {
+		t.Fatalf("ParseJobSource ZIPRECRUITER: %v", err)
+	}
+	if parsedZip != "ZIPRECRUITER" {
+		t.Errorf("ParseJobSource ziprecruiter = %q, want ZIPRECRUITER", parsedZip)
+	}
+	ziprecruiter, err := GetScraperSettings(ctx, pool, SourceZipRecruiter)
+	if err != nil {
+		t.Fatalf("GetScraperSettings ZipRecruiter: %v", err)
+	}
+	if ziprecruiter == nil {
+		t.Fatal("ZipRecruiter scraper_settings missing after seed")
+	}
+	if !ziprecruiter.Enabled {
+		t.Error("ZipRecruiter enabled = false, want true in seed JSON")
+	}
+	if ziprecruiter.ScrapeIntervalSeconds != 43200 {
+		t.Errorf("ZipRecruiter scrape_interval_seconds = %d, want 43200", ziprecruiter.ScrapeIntervalSeconds)
+	}
+	if ziprecruiter.TimespanCode != "today" || ziprecruiter.PagesToScrape != 3 || ziprecruiter.Rounds != 1 {
+		t.Errorf("ZipRecruiter seed timespan/pages/rounds = %#v", ziprecruiter)
+	}
+	if !reflect.DeepEqual(ziprecruiter.GlobalSearches, []string{}) {
+		t.Errorf("ZipRecruiter global_searches = %#v, want empty list", ziprecruiter.GlobalSearches)
+	}
+	if len(ziprecruiter.SearchQueries) != 2 {
+		t.Fatalf("ZipRecruiter seed search_queries len = %d, want 2", len(ziprecruiter.SearchQueries))
+	}
+	if ziprecruiter.SearchQueries[0]["location"] != "Port Orange, FL" ||
+		ziprecruiter.SearchQueries[0]["radius"] != "25" ||
+		ziprecruiter.SearchQueries[1]["location"] != "Remote" ||
+		ziprecruiter.SearchQueries[1]["include_remote"] != "true" {
+		t.Errorf("ZipRecruiter seed search_queries = %#v", ziprecruiter.SearchQueries)
+	}
+	zipOpts, err := ParseZipRecruiterOptions(ziprecruiter.ProviderOptions)
+	if err != nil {
+		t.Fatalf("parse ZipRecruiter options: %v", err)
+	}
+	if zipOpts != DefaultZipRecruiterOptions() {
+		t.Errorf("ZipRecruiter provider_options = %#v, want %#v", zipOpts, DefaultZipRecruiterOptions())
+	}
 	parsedFantastic, err := ParseJobSource("fantastic")
 	if err != nil {
 		t.Fatalf("ParseJobSource FANTASTIC: %v", err)
@@ -726,6 +818,82 @@ func TestScraperSeedJSON_FantasticDefaults(t *testing.T) {
 	}
 }
 
+func TestScraperSeedJSON_ZipRecruiterDefaults(t *testing.T) {
+	raw, err := seedFS.ReadFile("seed/scraper_settings.json")
+	if err != nil {
+		t.Fatalf("read seed: %v", err)
+	}
+	var seeds []ScraperSettings
+	if err := json.Unmarshal(raw, &seeds); err != nil {
+		t.Fatalf("parse seed: %v", err)
+	}
+	var ziprecruiter *ScraperSettings
+	for i := range seeds {
+		if seeds[i].JobSource == SourceZipRecruiter {
+			ziprecruiter = &seeds[i]
+			break
+		}
+	}
+	if ziprecruiter == nil {
+		t.Fatal("ZipRecruiter seed missing")
+	}
+	if !ziprecruiter.Enabled {
+		t.Error("ZipRecruiter seed enabled = false, want true")
+	}
+	if ziprecruiter.ScrapeIntervalSeconds != 43200 {
+		t.Errorf("ZipRecruiter seed scrape_interval_seconds = %d, want 43200", ziprecruiter.ScrapeIntervalSeconds)
+	}
+	if ziprecruiter.TimespanCode != "today" || ziprecruiter.PagesToScrape != 3 || ziprecruiter.Rounds != 1 {
+		t.Errorf("ZipRecruiter seed timespan/pages/rounds = %#v", ziprecruiter)
+	}
+	opts, err := ParseZipRecruiterOptions(ziprecruiter.ProviderOptions)
+	if err != nil {
+		t.Fatalf("parse ZipRecruiter seed options: %v", err)
+	}
+	want := DefaultZipRecruiterOptions()
+	if opts != want {
+		t.Errorf("ZipRecruiter provider_options = %#v, want %#v", opts, want)
+	}
+}
+
+func TestScraperSeedJSON_GlassdoorDefaults(t *testing.T) {
+	raw, err := seedFS.ReadFile("seed/scraper_settings.json")
+	if err != nil {
+		t.Fatalf("read seed: %v", err)
+	}
+	var seeds []ScraperSettings
+	if err := json.Unmarshal(raw, &seeds); err != nil {
+		t.Fatalf("parse seed: %v", err)
+	}
+	var glassdoor *ScraperSettings
+	for i := range seeds {
+		if seeds[i].JobSource == SourceGlassdoor {
+			glassdoor = &seeds[i]
+			break
+		}
+	}
+	if glassdoor == nil {
+		t.Fatal("Glassdoor seed missing")
+	}
+	if !glassdoor.Enabled {
+		t.Error("Glassdoor seed enabled = false, want true")
+	}
+	if glassdoor.ScrapeIntervalSeconds != 43200 {
+		t.Errorf("Glassdoor seed scrape_interval_seconds = %d, want 43200", glassdoor.ScrapeIntervalSeconds)
+	}
+	if glassdoor.TimespanCode != "1" || glassdoor.PagesToScrape != 1 || glassdoor.Rounds != 1 {
+		t.Errorf("Glassdoor seed timespan/pages/rounds = %#v", glassdoor)
+	}
+	opts, err := ParseGlassdoorOptions(glassdoor.ProviderOptions)
+	if err != nil {
+		t.Fatalf("parse Glassdoor seed options: %v", err)
+	}
+	want := DefaultGlassdoorOptions()
+	if opts != want {
+		t.Errorf("Glassdoor provider_options = %#v, want %#v", opts, want)
+	}
+}
+
 func TestMigrate_AddsFantasticEnumWithoutInsertingScraperRow(t *testing.T) {
 	entries, err := fs.ReadDir(migrationFS, "migrations")
 	if err != nil {
@@ -811,5 +979,181 @@ func TestMigrate_AddsFantasticEnumWithoutInsertingScraperRow(t *testing.T) {
 	}
 	if n != 2 {
 		t.Errorf("scraper_settings rows = %d, want 2 (migration must not insert FANTASTIC)", n)
+	}
+}
+
+func TestMigrate_AddsZipRecruiterEnumWithoutInsertingScraperRow(t *testing.T) {
+	entries, err := fs.ReadDir(migrationFS, "migrations")
+	if err != nil {
+		t.Fatalf("read migrations: %v", err)
+	}
+	found := 0
+	for _, entry := range entries {
+		if entry.IsDir() {
+			continue
+		}
+		body, err := migrationFS.ReadFile("migrations/" + entry.Name())
+		if err != nil {
+			t.Fatalf("read %s: %v", entry.Name(), err)
+		}
+		text := string(body)
+		if !strings.Contains(text, "ADD VALUE 'ZIPRECRUITER'") {
+			continue
+		}
+		found++
+		if strings.Contains(strings.ToUpper(text), "INSERT") {
+			t.Errorf("%s must not insert scraper rows", entry.Name())
+		}
+		executable := stripSQLComments(text)
+		collapsed := strings.Join(strings.Fields(executable), " ")
+		collapsed = strings.TrimSuffix(collapsed, ";")
+		if collapsed != "ALTER TYPE jobsource ADD VALUE 'ZIPRECRUITER'" {
+			t.Errorf("%s must execute ALTER TYPE jobsource ADD VALUE 'ZIPRECRUITER' only, got %q", entry.Name(), executable)
+		}
+	}
+	if found != 1 {
+		t.Fatalf("want exactly one ZipRecruiter enum migration, found %d", found)
+	}
+
+	pool := pgtest.Open(t)
+	for _, migration := range []string{
+		"0001_init.sql", "0002_job_url_state.sql", "0003_scraper_cadence.sql",
+		"0004_singleton_settings_indexes.sql", "0005_job_search_context.sql",
+		"0006_global_searches.sql", "0007_drop_non_remote_phrases.sql",
+		"0008_ready_review.sql", "0009_needs_detail.sql",
+		"0010_notifications_enabled.sql",
+	} {
+		applyNamedMigration(t, pool, migration)
+	}
+	if _, err := pool.Exec(`
+		INSERT INTO scraper_settings (job_source, search_queries, global_searches, timespan_code, pages_to_scrape, rounds)
+		VALUES
+			('LINKEDIN', '[]', '[]', 'r86400', 1, 1),
+			('INDEED', '[]', '[]', 'r86400', 1, 1)
+	`); err != nil {
+		t.Fatalf("insert pre-ziprecruiter scraper_settings: %v", err)
+	}
+	if err := Migrate(pool); err != nil {
+		t.Fatalf("migrate: %v", err)
+	}
+	var labels []string
+	rows, err := pool.Query(`
+		SELECT e.enumlabel
+		FROM pg_enum e
+		JOIN pg_type t ON e.enumtypid = t.oid
+		WHERE t.typname = 'jobsource'
+		ORDER BY e.enumlabel
+	`)
+	if err != nil {
+		t.Fatalf("list jobsource enum: %v", err)
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var label string
+		if err := rows.Scan(&label); err != nil {
+			t.Fatalf("scan enum label: %v", err)
+		}
+		labels = append(labels, label)
+	}
+	if err := rows.Err(); err != nil {
+		t.Fatalf("enum rows: %v", err)
+	}
+	if !containsString(labels, "ZIPRECRUITER") {
+		t.Errorf("jobsource enum = %v, want ZIPRECRUITER", labels)
+	}
+	var n int
+	if err := pool.QueryRow(`SELECT COUNT(*) FROM scraper_settings`).Scan(&n); err != nil {
+		t.Fatalf("count scraper_settings: %v", err)
+	}
+	if n != 2 {
+		t.Errorf("scraper_settings rows = %d, want 2 (migration must not insert ZIPRECRUITER)", n)
+	}
+}
+
+func TestMigrate_AddsGlassdoorEnumWithoutInsertingScraperRow(t *testing.T) {
+	entries, err := fs.ReadDir(migrationFS, "migrations")
+	if err != nil {
+		t.Fatalf("read migrations: %v", err)
+	}
+	found := 0
+	for _, entry := range entries {
+		if entry.IsDir() {
+			continue
+		}
+		body, err := migrationFS.ReadFile("migrations/" + entry.Name())
+		if err != nil {
+			t.Fatalf("read %s: %v", entry.Name(), err)
+		}
+		text := string(body)
+		if !strings.Contains(text, "ADD VALUE 'GLASSDOOR'") {
+			continue
+		}
+		found++
+		if strings.Contains(strings.ToUpper(text), "INSERT") {
+			t.Errorf("%s must not insert scraper rows", entry.Name())
+		}
+		executable := stripSQLComments(text)
+		collapsed := strings.Join(strings.Fields(executable), " ")
+		collapsed = strings.TrimSuffix(collapsed, ";")
+		if collapsed != "ALTER TYPE jobsource ADD VALUE 'GLASSDOOR'" {
+			t.Errorf("%s must execute ALTER TYPE jobsource ADD VALUE 'GLASSDOOR' only, got %q", entry.Name(), executable)
+		}
+	}
+	if found != 1 {
+		t.Fatalf("want exactly one Glassdoor enum migration, found %d", found)
+	}
+
+	pool := pgtest.Open(t)
+	for _, migration := range []string{
+		"0001_init.sql", "0002_job_url_state.sql", "0003_scraper_cadence.sql",
+		"0004_singleton_settings_indexes.sql", "0005_job_search_context.sql",
+		"0006_global_searches.sql", "0007_drop_non_remote_phrases.sql",
+		"0008_ready_review.sql", "0009_needs_detail.sql",
+		"0010_notifications_enabled.sql",
+	} {
+		applyNamedMigration(t, pool, migration)
+	}
+	if _, err := pool.Exec(`
+		INSERT INTO scraper_settings (job_source, search_queries, global_searches, timespan_code, pages_to_scrape, rounds)
+		VALUES
+			('LINKEDIN', '[]', '[]', 'r86400', 1, 1),
+			('INDEED', '[]', '[]', 'r86400', 1, 1)
+	`); err != nil {
+		t.Fatalf("insert pre-glassdoor scraper_settings: %v", err)
+	}
+	if err := Migrate(pool); err != nil {
+		t.Fatalf("migrate: %v", err)
+	}
+	var labels []string
+	rows, err := pool.Query(`
+		SELECT e.enumlabel
+		FROM pg_enum e
+		JOIN pg_type t ON e.enumtypid = t.oid
+		WHERE t.typname = 'jobsource'
+		ORDER BY e.enumlabel
+	`)
+	if err != nil {
+		t.Fatalf("list jobsource enum: %v", err)
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var label string
+		if err := rows.Scan(&label); err != nil {
+			t.Fatalf("scan enum label: %v", err)
+		}
+		labels = append(labels, label)
+	}
+	if err := rows.Err(); err != nil {
+		t.Fatalf("enum rows: %v", err)
+	}
+	if !containsString(labels, "GLASSDOOR") {
+		t.Errorf("jobsource enum = %v, want GLASSDOOR", labels)
+	}
+	var n int
+	if err := pool.QueryRow(`SELECT COUNT(*) FROM scraper_settings`).Scan(&n); err != nil {
+		t.Fatalf("count scraper_settings: %v", err)
+	}
+	if n != 2 {
+		t.Errorf("scraper_settings rows = %d, want 2 (migration must not insert GLASSDOOR)", n)
 	}
 }

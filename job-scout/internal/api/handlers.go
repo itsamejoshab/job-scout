@@ -644,6 +644,10 @@ func (in replaceScraperSettingsRequest) validate(source db.JobSource) error {
 		return in.validateIndeed()
 	case db.SourceFantastic:
 		return in.validateFantastic()
+	case db.SourceZipRecruiter:
+		return in.validateZipRecruiter()
+	case db.SourceGlassdoor:
+		return in.validateGlassdoor()
 	}
 	for i, query := range *in.SearchQueries {
 		if strings.TrimSpace(query.Keywords) == "" {
@@ -840,6 +844,141 @@ func (in replaceScraperSettingsRequest) validateFantastic() error {
 	return nil
 }
 
+func (in replaceScraperSettingsRequest) validateZipRecruiter() error {
+	if in.ProviderOptions == nil {
+		return errors.New("missing required field: provider_options")
+	}
+	opts, err := db.ParseZipRecruiterOptions(*in.ProviderOptions)
+	if err != nil {
+		return errors.New("provider_options must be a valid ZipRecruiter options object")
+	}
+	if !db.ValidZipRecruiterJobType(opts.JobType) {
+		return errors.New("provider_options.jobType must be one of full_time, part_time, contract, internship, temporary")
+	}
+	if !db.ValidZipRecruiterPostedWithin(opts.PostedWithin) {
+		return errors.New("provider_options.postedWithin must be one of anytime, today, 3days, week, 2weeks, month")
+	}
+	if opts.MaxItems < db.ZipRecruiterMinItems || opts.MaxItems > db.ZipRecruiterMaxItems {
+		return fmt.Errorf("provider_options.maxItems must be between %d and %d", db.ZipRecruiterMinItems, db.ZipRecruiterMaxItems)
+	}
+	if !db.ValidZipRecruiterSort(opts.Sort) {
+		return errors.New("provider_options.sort must be one of relevance, date, distance, salary")
+	}
+	if strings.TrimSpace(*in.TimespanCode) != strings.TrimSpace(opts.PostedWithin) {
+		return errors.New("timespan_code must match provider_options.postedWithin")
+	}
+	if *in.PagesToScrape > db.ZipRecruiterMaxPages {
+		return fmt.Errorf("pages_to_scrape must not be greater than %d", db.ZipRecruiterMaxPages)
+	}
+	for _, keywords := range *in.GlobalSearches {
+		if strings.TrimSpace(keywords) != "" {
+			return errors.New("ZipRecruiter global_searches must be empty")
+		}
+	}
+	queries := map[string]struct{}{}
+	locations := map[string]struct{}{}
+	for i, query := range *in.SearchQueries {
+		if query.hasWorkType {
+			return errors.New("ZipRecruiter search_queries must not include f_WT")
+		}
+		if query.IncludeRemote == nil {
+			return fmt.Errorf("search_queries[%d].include_remote must be a JSON boolean", i)
+		}
+		if query.IncludeHybrid == nil {
+			return fmt.Errorf("search_queries[%d].include_hybrid must be a JSON boolean", i)
+		}
+		if !query.hasRadius || strings.TrimSpace(query.Radius) == "" {
+			return fmt.Errorf("search_queries[%d].radius must be one of 5, 10, 25, 50, 100", i)
+		}
+		if !db.ValidZipRecruiterRadius(query.Radius) {
+			return fmt.Errorf("search_queries[%d].radius must be one of 5, 10, 25, 50, 100", i)
+		}
+		if strings.TrimSpace(query.Keywords) == "" {
+			return fmt.Errorf("search_queries[%d].keywords must not be empty", i)
+		}
+		if strings.TrimSpace(query.Location) == "" {
+			return fmt.Errorf("search_queries[%d].location must not be empty", i)
+		}
+		queries[strings.TrimSpace(query.Keywords)] = struct{}{}
+		locations[strings.TrimSpace(query.Location)] = struct{}{}
+	}
+	if len(queries) > 10 {
+		return errors.New("ZipRecruiter search queries must not exceed 10")
+	}
+	if len(locations) > 10 {
+		return errors.New("ZipRecruiter locations must not exceed 10")
+	}
+	if len(*in.SearchQueries) > 20 {
+		return errors.New("ZipRecruiter expanded search pairs must not exceed 20")
+	}
+	return nil
+}
+
+func (in replaceScraperSettingsRequest) validateGlassdoor() error {
+	if in.ProviderOptions == nil {
+		return errors.New("missing required field: provider_options")
+	}
+	opts, err := db.ParseGlassdoorOptions(*in.ProviderOptions)
+	if err != nil {
+		return errors.New("provider_options must be a valid Glassdoor options object")
+	}
+	if opts.DaysOld < db.GlassdoorMinDays || opts.DaysOld > db.GlassdoorMaxDays {
+		return fmt.Errorf("provider_options.daysOld must be between %d and %d", db.GlassdoorMinDays, db.GlassdoorMaxDays)
+	}
+	if opts.Limit < db.GlassdoorMinLimit || opts.Limit > db.GlassdoorMaxLimit {
+		return fmt.Errorf("provider_options.limit must be between %d and %d", db.GlassdoorMinLimit, db.GlassdoorMaxLimit)
+	}
+	if !db.ValidGlassdoorSort(opts.SortBy) {
+		return errors.New("provider_options.sortBy must be one of relevant_desc, date_desc")
+	}
+	if strings.TrimSpace(*in.TimespanCode) != strconv.Itoa(opts.DaysOld) {
+		return errors.New("timespan_code must match provider_options.daysOld")
+	}
+	for _, keywords := range *in.GlobalSearches {
+		if strings.TrimSpace(keywords) != "" {
+			return errors.New("Glassdoor global_searches must be empty")
+		}
+	}
+	queries := map[string]struct{}{}
+	locations := map[string]struct{}{}
+	for i, query := range *in.SearchQueries {
+		if query.hasWorkType {
+			return errors.New("Glassdoor search_queries must not include f_WT")
+		}
+		if query.IncludeRemote == nil {
+			return fmt.Errorf("search_queries[%d].include_remote must be a JSON boolean", i)
+		}
+		if !query.hasRadius || strings.TrimSpace(query.Radius) == "" {
+			return fmt.Errorf("search_queries[%d].radius must be one of 0, 5, 10, 15, 25, 50, 100", i)
+		}
+		if !db.ValidGlassdoorRadius(query.Radius) {
+			return fmt.Errorf("search_queries[%d].radius must be one of 0, 5, 10, 15, 25, 50, 100", i)
+		}
+		if strings.TrimSpace(query.Keywords) == "" {
+			return fmt.Errorf("search_queries[%d].keywords must not be empty", i)
+		}
+		location := strings.TrimSpace(query.Location)
+		if location == "" {
+			return fmt.Errorf("search_queries[%d].location must not be empty", i)
+		}
+		if len(location) < 3 {
+			return fmt.Errorf("search_queries[%d].location must be at least 3 characters", i)
+		}
+		queries[strings.TrimSpace(query.Keywords)] = struct{}{}
+		locations[location] = struct{}{}
+	}
+	if len(queries) > 10 {
+		return errors.New("Glassdoor search queries must not exceed 10")
+	}
+	if len(locations) > 10 {
+		return errors.New("Glassdoor locations must not exceed 10")
+	}
+	if len(*in.SearchQueries) > 20 {
+		return errors.New("Glassdoor expanded search pairs must not exceed 20")
+	}
+	return nil
+}
+
 func (in replaceScraperSettingsRequest) settings(source db.JobSource) db.ScraperSettings {
 	queries := make([]map[string]string, 0, len(*in.SearchQueries))
 	for _, query := range *in.SearchQueries {
@@ -853,6 +992,13 @@ func (in replaceScraperSettingsRequest) settings(source db.JobSource) db.Scraper
 		case db.SourceIndeed:
 			item["include_remote"] = strconv.FormatBool(query.IncludeRemote != nil && *query.IncludeRemote)
 			item["include_hybrid"] = strconv.FormatBool(query.IncludeHybrid != nil && *query.IncludeHybrid)
+			item["radius"] = strings.TrimSpace(query.Radius)
+		case db.SourceZipRecruiter:
+			item["include_remote"] = strconv.FormatBool(query.IncludeRemote != nil && *query.IncludeRemote)
+			item["include_hybrid"] = strconv.FormatBool(query.IncludeHybrid != nil && *query.IncludeHybrid)
+			item["radius"] = strings.TrimSpace(query.Radius)
+		case db.SourceGlassdoor:
+			item["include_remote"] = strconv.FormatBool(query.IncludeRemote != nil && *query.IncludeRemote)
 			item["radius"] = strings.TrimSpace(query.Radius)
 		case db.SourceFantastic:
 		default:
@@ -884,6 +1030,24 @@ func (in replaceScraperSettingsRequest) settings(source db.JobSource) db.Scraper
 			if parsed, err := db.ParseFantasticOptions(*in.ProviderOptions); err == nil {
 				options = db.FantasticOptionsMap(parsed)
 				queries = db.FantasticSearchQueries(parsed)
+			}
+		}
+	case db.SourceZipRecruiter:
+		global = []string{}
+		if in.ProviderOptions != nil {
+			if parsed, err := db.ParseZipRecruiterOptions(*in.ProviderOptions); err == nil {
+				parsed.JobType = strings.TrimSpace(parsed.JobType)
+				parsed.PostedWithin = strings.TrimSpace(parsed.PostedWithin)
+				parsed.Sort = strings.TrimSpace(parsed.Sort)
+				options = db.ZipRecruiterOptionsMap(parsed)
+			}
+		}
+	case db.SourceGlassdoor:
+		global = []string{}
+		if in.ProviderOptions != nil {
+			if parsed, err := db.ParseGlassdoorOptions(*in.ProviderOptions); err == nil {
+				parsed.SortBy = strings.TrimSpace(parsed.SortBy)
+				options = db.GlassdoorOptionsMap(parsed)
 			}
 		}
 	}
@@ -1339,7 +1503,7 @@ func (h *Handler) DashboardStats(w http.ResponseWriter, r *http.Request) {
 
 func isProviderImplemented(source db.JobSource) bool {
 	switch source {
-	case db.SourceLinkedIn, db.SourceDice, db.SourceIndeed, db.SourceFantastic:
+	case db.SourceLinkedIn, db.SourceDice, db.SourceIndeed, db.SourceFantastic, db.SourceZipRecruiter, db.SourceGlassdoor:
 		return true
 	default:
 		return false
@@ -1347,7 +1511,7 @@ func isProviderImplemented(source db.JobSource) bool {
 }
 
 func isApifyProvider(source db.JobSource) bool {
-	return source == db.SourceDice || source == db.SourceIndeed || source == db.SourceFantastic
+	return source == db.SourceDice || source == db.SourceIndeed || source == db.SourceFantastic || source == db.SourceZipRecruiter || source == db.SourceGlassdoor
 }
 
 func (h *Handler) cachedApifyBudget(ctx context.Context) scraper.ApifyBudgetView {

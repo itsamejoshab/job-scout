@@ -104,9 +104,9 @@ Open [http://localhost:5173](http://localhost:5173) after `make up`. That is the
 
 Job Scout starts without Apify credentials or a notification webhook. A provider or notification service that needs an external account stays disabled until you add its values to `job-scout/.env` and restart the stack.
 
-### Dice and Indeed jobs through Apify
+### Dice, Indeed, Fantastic, ZipRecruiter, and Glassdoor jobs through Apify
 
-The Dice and Indeed providers use the paid [Apify](https://apify.com/) actor service. LinkedIn does not need Apify. Indeed defaults to about two runs per day (`scrape_interval_seconds` = 43200). The global Temporal tick still checks every 10 minutes.
+The Dice, Indeed, Fantastic, ZipRecruiter, and Glassdoor providers use the paid [Apify](https://apify.com/) actor service. LinkedIn does not need Apify. Indeed, Fantastic, ZipRecruiter, and Glassdoor default to about two runs per day (`scrape_interval_seconds` = 43200). ZipRecruiter keeps full job details on because Job Scout filters on descriptions. Glassdoor searches Desktop Support and Application Support in Port Orange, FL and remote United States jobs posted in the last day, with a limit of 25 jobs per query. All Apify providers share `APIFY_API_TOKEN` and `APIFY_MONTHLY_BUDGET_USD`. The global Temporal tick still checks every 10 minutes.
 
 1. Create an Apify account.
 2. Copy your API token from the Apify Console.
@@ -119,9 +119,9 @@ APIFY_MONTHLY_BUDGET_USD=1.00
 
 4. Restart the API and worker with `make restart`.
 
-If `APIFY_API_TOKEN` is empty, Job Scout does not start Dice or Indeed actor runs. The dashboard and provider settings show that Apify setup is required. The token is sent only in the Apify authorization header.
+If `APIFY_API_TOKEN` is empty, Job Scout does not start Dice, Indeed, Fantastic, ZipRecruiter, or Glassdoor actor runs. The dashboard and provider settings show that Apify setup is required. The token is sent only in the Apify authorization header.
 
-`APIFY_MONTHLY_BUDGET_USD` is a Job Scout spend limit. The default is `$1.00`. Job Scout counts all actor runs in the Apify account from the 21st of one month to the next 21st. It blocks new Dice and Indeed runs when the budget is used. It also blocks a new run while another account run has an unknown final cost.
+`APIFY_MONTHLY_BUDGET_USD` is a Job Scout spend limit. The default is `$1.00`. Job Scout counts all actor runs in the Apify account from the 21st of one month to the next 21st. It blocks new Dice, Indeed, Fantastic, ZipRecruiter, and Glassdoor runs when the budget is used. It also blocks a new run while another account run has an unknown final cost.
 
 ### Notifications through a webhook
 

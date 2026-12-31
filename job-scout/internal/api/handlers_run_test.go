@@ -184,6 +184,76 @@ func TestRun_JobSourceFantasticWithoutApifyTokenDoesNotStartWorkflow(t *testing.
 	}
 }
 
+func TestRun_JobSourceZipRecruiterTargetsZipRecruiterProvider(t *testing.T) {
+	fake := &runTemporalFake{}
+	h := &Handler{Temporal: fake, Cfg: config.Config{ApifyAPIToken: "configured"}}
+	srv := NewServer("", h)
+
+	req := httptest.NewRequest(http.MethodPost, "/api/v0/run?job_source=ZIPRECRUITER&force=1", nil)
+	rec := httptest.NewRecorder()
+	srv.Handler.ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("POST /api/v0/run?job_source=ZIPRECRUITER status=%d body=%s", rec.Code, rec.Body.String())
+	}
+	if len(fake.starts) != 1 {
+		t.Fatalf("starts=%d, want 1", len(fake.starts))
+	}
+	if jobSourceArg(fake.starts[0].args) != "ZIPRECRUITER" {
+		t.Errorf("TickInput.JobSource = %q, want ZIPRECRUITER", jobSourceArg(fake.starts[0].args))
+	}
+}
+
+func TestRun_JobSourceZipRecruiterWithoutApifyTokenDoesNotStartWorkflow(t *testing.T) {
+	fake := &runTemporalFake{}
+	h := &Handler{Temporal: fake}
+	srv := NewServer("", h)
+
+	req := httptest.NewRequest(http.MethodPost, "/api/v0/run?job_source=ZIPRECRUITER&force=1", nil)
+	rec := httptest.NewRecorder()
+	srv.Handler.ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("POST /api/v0/run?job_source=ZIPRECRUITER status=%d body=%s", rec.Code, rec.Body.String())
+	}
+	if len(fake.starts) != 0 {
+		t.Fatalf("starts=%d, want 0 when APIFY_API_TOKEN is empty", len(fake.starts))
+	}
+}
+
+func TestRun_JobSourceGlassdoorTargetsGlassdoorProvider(t *testing.T) {
+	fake := &runTemporalFake{}
+	h := &Handler{Temporal: fake, Cfg: config.Config{ApifyAPIToken: "configured"}}
+	srv := NewServer("", h)
+
+	req := httptest.NewRequest(http.MethodPost, "/api/v0/run?job_source=GLASSDOOR&force=1", nil)
+	rec := httptest.NewRecorder()
+	srv.Handler.ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("POST /api/v0/run?job_source=GLASSDOOR status=%d body=%s", rec.Code, rec.Body.String())
+	}
+	if len(fake.starts) != 1 {
+		t.Fatalf("starts=%d, want 1", len(fake.starts))
+	}
+	if jobSourceArg(fake.starts[0].args) != "GLASSDOOR" {
+		t.Errorf("TickInput.JobSource = %q, want GLASSDOOR", jobSourceArg(fake.starts[0].args))
+	}
+}
+
+func TestRun_JobSourceGlassdoorWithoutApifyTokenDoesNotStartWorkflow(t *testing.T) {
+	fake := &runTemporalFake{}
+	h := &Handler{Temporal: fake}
+	srv := NewServer("", h)
+
+	req := httptest.NewRequest(http.MethodPost, "/api/v0/run?job_source=GLASSDOOR&force=1", nil)
+	rec := httptest.NewRecorder()
+	srv.Handler.ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("POST /api/v0/run?job_source=GLASSDOOR status=%d body=%s", rec.Code, rec.Body.String())
+	}
+	if len(fake.starts) != 0 {
+		t.Fatalf("starts=%d, want 0 when APIFY_API_TOKEN is empty", len(fake.starts))
+	}
+}
+
 func bodyForce(t *testing.T, rec *httptest.ResponseRecorder) any {
 	t.Helper()
 	var body map[string]any

@@ -20,6 +20,24 @@ func DeriveSearchIntention(source db.JobSource, query map[string]string, indeedF
 		default:
 			return db.SearchIntentionOnsite
 		}
+	case db.SourceZipRecruiter:
+		switch strings.ToLower(strings.TrimSpace(indeedFilter)) {
+		case "remote":
+			return db.SearchIntentionRemote
+		case "hybrid":
+			return db.SearchIntentionHybrid
+		default:
+			if zipRecruiterRemoteLocation(query["location"]) {
+				return db.SearchIntentionRemote
+			}
+			return db.SearchIntentionOnsite
+		}
+	case db.SourceGlassdoor:
+		if strings.EqualFold(strings.TrimSpace(query["include_remote"]), "true") ||
+			strings.EqualFold(strings.TrimSpace(query["location"]), "remote") {
+			return db.SearchIntentionRemote
+		}
+		return db.SearchIntentionOnsite
 	case db.SourceDice:
 		if strings.EqualFold(strings.TrimSpace(query["include_remote"]), "true") {
 			return db.SearchIntentionRemote

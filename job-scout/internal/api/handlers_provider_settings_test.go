@@ -1175,6 +1175,440 @@ func TestProviderSettings_FantasticPutRejectsInvalidQueries(t *testing.T) {
 	}
 }
 
+func validZipRecruiterPutBody() map[string]any {
+	return map[string]any{
+		"enabled":                 true,
+		"scrape_interval_seconds": 43200,
+		"timespan_code":           "today",
+		"pages_to_scrape":         3,
+		"rounds":                  1,
+		"search_queries": []map[string]any{
+			{
+				"keywords": "Desktop", "location": "Port Orange, FL",
+				"include_remote": false, "include_hybrid": false, "radius": "25",
+			},
+		},
+		"global_searches": []string{},
+		"provider_options": map[string]any{
+			"jobType": "full_time", "postedWithin": "today",
+			"maxItems": 50, "includeDetails": true, "sort": "date",
+		},
+	}
+}
+
+func TestProviderSettings_ZipRecruiterGetPutResetWhitelistAndCadence(t *testing.T) {
+	pool := pgtest.Open(t)
+	if err := db.Migrate(pool); err != nil {
+		t.Fatalf("migrate: %v", err)
+	}
+	if err := db.SeedSettings(t.Context(), pool); err != nil {
+		t.Fatalf("seed: %v", err)
+	}
+	handler := NewServer("", &Handler{DB: pool}).Handler
+
+	getReq := httptest.NewRequest(http.MethodGet, "/api/v0/scraper-settings?job_source=ZIPRECRUITER", nil)
+	getRec := httptest.NewRecorder()
+	handler.ServeHTTP(getRec, getReq)
+	if getRec.Code != http.StatusOK {
+		t.Fatalf("GET ZipRecruiter status=%d body=%s", getRec.Code, getRec.Body.String())
+	}
+	var seed db.ScraperSettings
+	if err := json.Unmarshal(getRec.Body.Bytes(), &seed); err != nil {
+		t.Fatalf("decode ZipRecruiter GET: %v", err)
+	}
+	if seed.JobSource != "ZIPRECRUITER" {
+		t.Errorf("GET job_source=%q, want ZIPRECRUITER", seed.JobSource)
+	}
+	if !seed.Enabled || seed.ScrapeIntervalSeconds != 43200 || seed.TimespanCode != "today" || seed.PagesToScrape != 3 {
+		t.Errorf("GET ZipRecruiter seed cadence fields: %#v", seed)
+	}
+	if len(seed.SearchQueries) != 2 ||
+		seed.SearchQueries[0]["keywords"] != "Desktop or Endpoint or Application Support" ||
+		seed.SearchQueries[0]["location"] != "Port Orange, FL" ||
+		seed.SearchQueries[0]["include_remote"] != "false" ||
+		seed.SearchQueries[0]["include_hybrid"] != "false" ||
+		seed.SearchQueries[0]["radius"] != "25" ||
+		seed.SearchQueries[1]["location"] != "Remote" ||
+		seed.SearchQueries[1]["include_remote"] != "true" {
+		t.Errorf("GET ZipRecruiter search_queries=%#v", seed.SearchQueries)
+	}
+	opts, err := db.ParseZipRecruiterOptions(seed.ProviderOptions)
+	if err != nil {
+		t.Fatalf("parse options: %v", err)
+	}
+	if opts != db.DefaultZipRecruiterOptions() {
+		t.Errorf("GET ZipRecruiter provider_options=%#v", opts)
+	}
+
+	last := time.Date(2026, 9, 20, 14, 0, 0, 0, time.UTC)
+	next := last.Add(12 * time.Hour)
+	if _, err := pool.Exec(`
+		UPDATE scraper_settings
+		SET last_scraped_at = $1, next_eligible_at = $2
+		WHERE job_source = 'ZIPRECRUITER'
+	`, last, next); err != nil {
+		t.Fatalf("set ZipRecruiter cadence: %v", err)
+	}
+
+	putBody := validZipRecruiterPutBody()
+	putBody["scrape_interval_seconds"] = 120
+	putBody["search_queries"] = []map[string]any{
+		{"keywords": "Desktop", "location": "Port Orange, FL", "include_remote": true, "include_hybrid": false, "radius": "50"},
+		{"keywords": "Desktop", "location": "Remote", "include_remote": true, "include_hybrid": false, "radius": "25"},
+	}
+	putBody["provider_options"] = map[string]any{
+		"jobType": "contract", "postedWithin": "week",
+		"maxItems": 25, "includeDetails": true, "sort": "relevance",
+	}
+	putBody["timespan_code"] = "week"
+	raw, err := json.Marshal(putBody)
+	if err != nil {
+		t.Fatalf("marshal ZipRecruiter PUT: %v", err)
+	}
+	putReq := httptest.NewRequest(http.MethodPut, "/api/v0/scraper-settings/ZIPRECRUITER", bytes.NewReader(raw))
+	putReq.Header.Set("Content-Type", "application/json")
+	putRec := httptest.NewRecorder()
+	handler.ServeHTTP(putRec, putReq)
+	if putRec.Code != http.StatusOK {
+		t.Fatalf("PUT ZipRecruiter status=%d body=%s", putRec.Code, putRec.Body.String())
+	}
+	var got db.ScraperSettings
+	if err := json.Unmarshal(putRec.Body.Bytes(), &got); err != nil {
+		t.Fatalf("decode ZipRecruiter PUT: %v", err)
+	}
+	if got.LastScrapedAt == nil || !got.LastScrapedAt.Equal(last) ||
+		got.NextEligibleAt == nil || !got.NextEligibleAt.Equal(next) {
+		t.Errorf("ZipRecruiter PUT changed cadence: last=%v next=%v", got.LastScrapedAt, got.NextEligibleAt)
+	}
+	wantQueries := []map[string]string{
+		{"keywords": "Desktop", "location": "Port Orange, FL", "include_remote": "true", "include_hybrid": "false", "radius": "50"},
+		{"keywords": "Desktop", "location": "Remote", "include_remote": "true", "include_hybrid": "false", "radius": "25"},
+	}
+	if !reflect.DeepEqual(got.SearchQueries, wantQueries) {
+		t.Errorf("ZipRecruiter stored queries=%#v want %#v", got.SearchQueries, wantQueries)
+	}
+	storedOpts, err := db.ParseZipRecruiterOptions(got.ProviderOptions)
+	if err != nil {
+		t.Fatalf("parse stored options: %v", err)
+	}
+	if storedOpts.JobType != "contract" || storedOpts.PostedWithin != "week" || storedOpts.MaxItems != 25 || storedOpts.Sort != "relevance" {
+		t.Errorf("stored ZipRecruiter options=%#v", storedOpts)
+	}
+
+	resetReq := httptest.NewRequest(http.MethodPost, "/api/v0/scraper-settings/ZIPRECRUITER/reset", nil)
+	resetRec := httptest.NewRecorder()
+	handler.ServeHTTP(resetRec, resetReq)
+	if resetRec.Code != http.StatusOK {
+		t.Fatalf("reset ZipRecruiter status=%d body=%s", resetRec.Code, resetRec.Body.String())
+	}
+	var reset db.ScraperSettings
+	if err := json.Unmarshal(resetRec.Body.Bytes(), &reset); err != nil {
+		t.Fatalf("decode ZipRecruiter reset: %v", err)
+	}
+	if reset.Enabled != seed.Enabled ||
+		reset.ScrapeIntervalSeconds != seed.ScrapeIntervalSeconds ||
+		reset.TimespanCode != seed.TimespanCode ||
+		!reflect.DeepEqual(reset.SearchQueries, seed.SearchQueries) {
+		t.Errorf("ZipRecruiter reset did not restore seed whitelist: got=%#v seed=%#v", reset, seed)
+	}
+	if reset.LastScrapedAt == nil || !reset.LastScrapedAt.Equal(last) {
+		t.Errorf("ZipRecruiter reset changed cadence: last=%v", reset.LastScrapedAt)
+	}
+}
+
+func TestProviderSettings_ZipRecruiterPutRejectsInvalidOptions(t *testing.T) {
+	pool := pgtest.Open(t)
+	if err := db.Migrate(pool); err != nil {
+		t.Fatalf("migrate: %v", err)
+	}
+	if err := db.SeedSettings(t.Context(), pool); err != nil {
+		t.Fatalf("seed: %v", err)
+	}
+	handler := NewServer("", &Handler{DB: pool}).Handler
+
+	tests := []struct {
+		name string
+		edit func(map[string]any)
+		want string
+	}{
+		{"missing options", func(body map[string]any) { delete(body, "provider_options") }, "provider_options"},
+		{"jobType", func(body map[string]any) {
+			opts := body["provider_options"].(map[string]any)
+			opts["jobType"] = "hourly"
+		}, "jobType"},
+		{"postedWithin", func(body map[string]any) {
+			opts := body["provider_options"].(map[string]any)
+			opts["postedWithin"] = "yesterday"
+			body["timespan_code"] = "yesterday"
+		}, "postedWithin"},
+		{"timespan mismatch", func(body map[string]any) { body["timespan_code"] = "week" }, "postedWithin"},
+		{"f_WT", func(body map[string]any) {
+			body["search_queries"] = []map[string]any{
+				{"keywords": "Desktop", "location": "Port Orange, FL", "include_remote": false, "include_hybrid": false, "radius": "25", "f_WT": "2"},
+			}
+		}, "f_WT"},
+		{"global", func(body map[string]any) { body["global_searches"] = []string{"remote"} }, "global"},
+		{"hybrid type", func(body map[string]any) {
+			body["search_queries"] = []map[string]any{
+				{"keywords": "Desktop", "location": "Port Orange, FL", "include_remote": false, "radius": "25"},
+			}
+		}, "include_hybrid"},
+		{"radius", func(body map[string]any) {
+			body["search_queries"] = []map[string]any{
+				{"keywords": "Desktop", "location": "Port Orange, FL", "include_remote": false, "include_hybrid": false, "radius": "15"},
+			}
+		}, "radius"},
+		{"missing radius", func(body map[string]any) {
+			body["search_queries"] = []map[string]any{
+				{"keywords": "Desktop", "location": "Port Orange, FL", "include_remote": false, "include_hybrid": false},
+			}
+		}, "radius"},
+		{"pages", func(body map[string]any) { body["pages_to_scrape"] = 51 }, "pages_to_scrape"},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			body := validZipRecruiterPutBody()
+			tc.edit(body)
+			raw, err := json.Marshal(body)
+			if err != nil {
+				t.Fatalf("marshal: %v", err)
+			}
+			req := httptest.NewRequest(http.MethodPut, "/api/v0/scraper-settings/ZIPRECRUITER", bytes.NewReader(raw))
+			req.Header.Set("Content-Type", "application/json")
+			rec := httptest.NewRecorder()
+			handler.ServeHTTP(rec, req)
+			if rec.Code != http.StatusBadRequest {
+				t.Errorf("status=%d want 400 body=%s", rec.Code, rec.Body.String())
+			}
+			var detail map[string]string
+			if err := json.Unmarshal(rec.Body.Bytes(), &detail); err != nil || detail["detail"] == "" {
+				t.Errorf("validation error must contain detail: err=%v body=%s", err, rec.Body.String())
+				return
+			}
+			if !strings.Contains(detail["detail"], tc.want) {
+				t.Errorf("detail=%q, want substring %q", detail["detail"], tc.want)
+			}
+		})
+	}
+}
+
+func validGlassdoorPutBody() map[string]any {
+	return map[string]any{
+		"enabled":                 true,
+		"scrape_interval_seconds": 43200,
+		"timespan_code":           "1",
+		"pages_to_scrape":         1,
+		"rounds":                  1,
+		"search_queries": []map[string]any{
+			{
+				"keywords": "Desktop Support", "location": "Port Orange, FL",
+				"include_remote": false, "radius": "25",
+			},
+		},
+		"global_searches": []string{},
+		"provider_options": map[string]any{
+			"daysOld": 1, "limit": 25, "sortBy": "date_desc",
+		},
+	}
+}
+
+func TestProviderSettings_GlassdoorGetPutResetWhitelistAndCadence(t *testing.T) {
+	pool := pgtest.Open(t)
+	if err := db.Migrate(pool); err != nil {
+		t.Fatalf("migrate: %v", err)
+	}
+	if err := db.SeedSettings(t.Context(), pool); err != nil {
+		t.Fatalf("seed: %v", err)
+	}
+	handler := NewServer("", &Handler{DB: pool}).Handler
+
+	getReq := httptest.NewRequest(http.MethodGet, "/api/v0/scraper-settings?job_source=GLASSDOOR", nil)
+	getRec := httptest.NewRecorder()
+	handler.ServeHTTP(getRec, getReq)
+	if getRec.Code != http.StatusOK {
+		t.Fatalf("GET Glassdoor status=%d body=%s", getRec.Code, getRec.Body.String())
+	}
+	var seed db.ScraperSettings
+	if err := json.Unmarshal(getRec.Body.Bytes(), &seed); err != nil {
+		t.Fatalf("decode Glassdoor GET: %v", err)
+	}
+	if seed.JobSource != "GLASSDOOR" {
+		t.Errorf("GET job_source=%q, want GLASSDOOR", seed.JobSource)
+	}
+	if !seed.Enabled || seed.ScrapeIntervalSeconds != 43200 || seed.TimespanCode != "1" || seed.PagesToScrape != 1 {
+		t.Errorf("GET Glassdoor seed cadence fields: %#v", seed)
+	}
+	if len(seed.SearchQueries) != 4 ||
+		seed.SearchQueries[0]["keywords"] != "Desktop Support" ||
+		seed.SearchQueries[0]["location"] != "Port Orange, FL" ||
+		seed.SearchQueries[0]["include_remote"] != "false" ||
+		seed.SearchQueries[0]["radius"] != "25" ||
+		seed.SearchQueries[2]["location"] != "United States" ||
+		seed.SearchQueries[2]["include_remote"] != "true" {
+		t.Errorf("GET Glassdoor search_queries=%#v", seed.SearchQueries)
+	}
+	opts, err := db.ParseGlassdoorOptions(seed.ProviderOptions)
+	if err != nil {
+		t.Fatalf("parse options: %v", err)
+	}
+	if opts != db.DefaultGlassdoorOptions() {
+		t.Errorf("GET Glassdoor provider_options=%#v", opts)
+	}
+
+	last := time.Date(2026, 9, 20, 14, 0, 0, 0, time.UTC)
+	next := last.Add(12 * time.Hour)
+	if _, err := pool.Exec(`
+		UPDATE scraper_settings
+		SET last_scraped_at = $1, next_eligible_at = $2
+		WHERE job_source = 'GLASSDOOR'
+	`, last, next); err != nil {
+		t.Fatalf("set Glassdoor cadence: %v", err)
+	}
+
+	putBody := validGlassdoorPutBody()
+	putBody["scrape_interval_seconds"] = 120
+	putBody["search_queries"] = []map[string]any{
+		{"keywords": "Desktop Support", "location": "Port Orange, FL", "include_remote": true, "radius": "50"},
+		{"keywords": "Desktop Support", "location": "United States", "include_remote": true, "radius": "25"},
+	}
+	putBody["provider_options"] = map[string]any{
+		"daysOld": 3, "limit": 40, "sortBy": "relevant_desc",
+	}
+	putBody["timespan_code"] = "3"
+	raw, err := json.Marshal(putBody)
+	if err != nil {
+		t.Fatalf("marshal Glassdoor PUT: %v", err)
+	}
+	putReq := httptest.NewRequest(http.MethodPut, "/api/v0/scraper-settings/GLASSDOOR", bytes.NewReader(raw))
+	putReq.Header.Set("Content-Type", "application/json")
+	putRec := httptest.NewRecorder()
+	handler.ServeHTTP(putRec, putReq)
+	if putRec.Code != http.StatusOK {
+		t.Fatalf("PUT Glassdoor status=%d body=%s", putRec.Code, putRec.Body.String())
+	}
+	var got db.ScraperSettings
+	if err := json.Unmarshal(putRec.Body.Bytes(), &got); err != nil {
+		t.Fatalf("decode Glassdoor PUT: %v", err)
+	}
+	if got.LastScrapedAt == nil || !got.LastScrapedAt.Equal(last) ||
+		got.NextEligibleAt == nil || !got.NextEligibleAt.Equal(next) {
+		t.Errorf("Glassdoor PUT changed cadence: last=%v next=%v", got.LastScrapedAt, got.NextEligibleAt)
+	}
+	wantQueries := []map[string]string{
+		{"keywords": "Desktop Support", "location": "Port Orange, FL", "include_remote": "true", "radius": "50"},
+		{"keywords": "Desktop Support", "location": "United States", "include_remote": "true", "radius": "25"},
+	}
+	if !reflect.DeepEqual(got.SearchQueries, wantQueries) {
+		t.Errorf("Glassdoor stored queries=%#v want %#v", got.SearchQueries, wantQueries)
+	}
+	storedOpts, err := db.ParseGlassdoorOptions(got.ProviderOptions)
+	if err != nil {
+		t.Fatalf("parse stored options: %v", err)
+	}
+	if storedOpts.DaysOld != 3 || storedOpts.Limit != 40 || storedOpts.SortBy != "relevant_desc" {
+		t.Errorf("stored Glassdoor options=%#v", storedOpts)
+	}
+
+	resetReq := httptest.NewRequest(http.MethodPost, "/api/v0/scraper-settings/GLASSDOOR/reset", nil)
+	resetRec := httptest.NewRecorder()
+	handler.ServeHTTP(resetRec, resetReq)
+	if resetRec.Code != http.StatusOK {
+		t.Fatalf("reset Glassdoor status=%d body=%s", resetRec.Code, resetRec.Body.String())
+	}
+	var reset db.ScraperSettings
+	if err := json.Unmarshal(resetRec.Body.Bytes(), &reset); err != nil {
+		t.Fatalf("decode Glassdoor reset: %v", err)
+	}
+	if reset.Enabled != seed.Enabled ||
+		reset.ScrapeIntervalSeconds != seed.ScrapeIntervalSeconds ||
+		reset.TimespanCode != seed.TimespanCode ||
+		!reflect.DeepEqual(reset.SearchQueries, seed.SearchQueries) {
+		t.Errorf("Glassdoor reset did not restore seed whitelist: got=%#v seed=%#v", reset, seed)
+	}
+	if reset.LastScrapedAt == nil || !reset.LastScrapedAt.Equal(last) {
+		t.Errorf("Glassdoor reset changed cadence: last=%v", reset.LastScrapedAt)
+	}
+}
+
+func TestProviderSettings_GlassdoorPutRejectsInvalidOptions(t *testing.T) {
+	pool := pgtest.Open(t)
+	if err := db.Migrate(pool); err != nil {
+		t.Fatalf("migrate: %v", err)
+	}
+	if err := db.SeedSettings(t.Context(), pool); err != nil {
+		t.Fatalf("seed: %v", err)
+	}
+	handler := NewServer("", &Handler{DB: pool}).Handler
+
+	tests := []struct {
+		name string
+		edit func(map[string]any)
+		want string
+	}{
+		{"missing options", func(body map[string]any) { delete(body, "provider_options") }, "provider_options"},
+		{"daysOld", func(body map[string]any) {
+			opts := body["provider_options"].(map[string]any)
+			opts["daysOld"] = 0
+			body["timespan_code"] = "0"
+		}, "daysOld"},
+		{"limit", func(body map[string]any) {
+			opts := body["provider_options"].(map[string]any)
+			opts["limit"] = 0
+		}, "limit"},
+		{"sortBy", func(body map[string]any) {
+			opts := body["provider_options"].(map[string]any)
+			opts["sortBy"] = "salary"
+		}, "sortBy"},
+		{"timespan mismatch", func(body map[string]any) { body["timespan_code"] = "7" }, "daysOld"},
+		{"f_WT", func(body map[string]any) {
+			body["search_queries"] = []map[string]any{
+				{"keywords": "Desktop Support", "location": "Port Orange, FL", "include_remote": false, "radius": "25", "f_WT": "2"},
+			}
+		}, "f_WT"},
+		{"global", func(body map[string]any) { body["global_searches"] = []string{"remote"} }, "global"},
+		{"radius", func(body map[string]any) {
+			body["search_queries"] = []map[string]any{
+				{"keywords": "Desktop Support", "location": "Port Orange, FL", "include_remote": false, "radius": "35"},
+			}
+		}, "radius"},
+		{"missing radius", func(body map[string]any) {
+			body["search_queries"] = []map[string]any{
+				{"keywords": "Desktop Support", "location": "Port Orange, FL", "include_remote": false},
+			}
+		}, "radius"},
+		{"short location", func(body map[string]any) {
+			body["search_queries"] = []map[string]any{
+				{"keywords": "Desktop Support", "location": "FL", "include_remote": false, "radius": "25"},
+			}
+		}, "location"},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			body := validGlassdoorPutBody()
+			tc.edit(body)
+			raw, err := json.Marshal(body)
+			if err != nil {
+				t.Fatalf("marshal: %v", err)
+			}
+			req := httptest.NewRequest(http.MethodPut, "/api/v0/scraper-settings/GLASSDOOR", bytes.NewReader(raw))
+			req.Header.Set("Content-Type", "application/json")
+			rec := httptest.NewRecorder()
+			handler.ServeHTTP(rec, req)
+			if rec.Code != http.StatusBadRequest {
+				t.Errorf("status=%d want 400 body=%s", rec.Code, rec.Body.String())
+			}
+			var detail map[string]string
+			if err := json.Unmarshal(rec.Body.Bytes(), &detail); err != nil || detail["detail"] == "" {
+				t.Errorf("validation error must contain detail: err=%v body=%s", err, rec.Body.String())
+				return
+			}
+			if !strings.Contains(detail["detail"], tc.want) {
+				t.Errorf("detail=%q, want substring %q", detail["detail"], tc.want)
+			}
+		})
+	}
+}
+
 func keysOf(all map[string]db.ScraperSettings) []string {
 	keys := make([]string, 0, len(all))
 	for key := range all {
