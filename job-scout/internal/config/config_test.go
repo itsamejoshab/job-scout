@@ -54,22 +54,17 @@ func assertConfigStringField(t *testing.T, cfg Config, name, want string) {
 }
 
 func TestLoad_NotifyAndWebhookKnobDefaults(t *testing.T) {
-	t.Setenv("WEBHOOK_BASE", "")
-	t.Setenv("WEBHOOK_ID", "")
-	t.Setenv("WEBHOOK_URL", "")
-	t.Setenv("PIPEDREAM_API_TOKEN", "")
+	t.Setenv("NOTIFY_WEBHOOK_URL", "")
+	t.Setenv("NOTIFY_WEBHOOK_TOKEN", "")
 	t.Setenv("NOTIFY_MAX_JOBS", "")
 	t.Setenv("NOTIFY_CLAIM_TIMEOUT_SECONDS", "")
 
 	cfg := Load()
-	if cfg.WebhookBase != "" {
-		t.Errorf("WEBHOOK_BASE default = %q, want empty (sample is not a code default)", cfg.WebhookBase)
+	if cfg.NotifyWebhookURL != "" {
+		t.Errorf("NOTIFY_WEBHOOK_URL default = %q, want empty (sample is not a code default)", cfg.NotifyWebhookURL)
 	}
-	if cfg.WebhookID != "" {
-		t.Errorf("WEBHOOK_ID default = %q, want empty", cfg.WebhookID)
-	}
-	if cfg.PipedreamAPIToken != "" {
-		t.Errorf("PIPEDREAM_API_TOKEN default = %q, want empty", cfg.PipedreamAPIToken)
+	if cfg.NotifyWebhookToken != "" {
+		t.Errorf("NOTIFY_WEBHOOK_TOKEN default = %q, want empty", cfg.NotifyWebhookToken)
 	}
 	if cfg.NotificationsConfigured() {
 		t.Error("empty webhook env must report notifications unconfigured")
@@ -86,23 +81,21 @@ func TestLoad_NotifyAndWebhookKnobDefaults(t *testing.T) {
 }
 
 func TestLoad_NotifyAndWebhookKnobsFromEnv(t *testing.T) {
-	t.Setenv("WEBHOOK_BASE", "https://hooks.example/api/webhook")
-	t.Setenv("WEBHOOK_ID", "hook-id")
-	t.Setenv("WEBHOOK_URL", "http://unused.example/old")
-	t.Setenv("PIPEDREAM_API_TOKEN", "pd-token")
+	t.Setenv("NOTIFY_WEBHOOK_URL", "https://hooks.example/api/webhook")
+	t.Setenv("NOTIFY_WEBHOOK_TOKEN", "hook-token")
+	t.Setenv("WEBHOOK_BASE", "https://legacy.example/ignored")
+	t.Setenv("WEBHOOK_ID", "legacy-id")
+	t.Setenv("PIPEDREAM_API_TOKEN", "legacy-token")
 	t.Setenv("NOTIFY_MAX_JOBS", "10")
 	t.Setenv("NOTIFY_CLAIM_TIMEOUT_SECONDS", "90")
 	t.Setenv("HTTP_TIMEOUT_SECONDS", "45")
 
 	cfg := Load()
-	if cfg.WebhookBase != "https://hooks.example/api/webhook" {
-		t.Errorf("WEBHOOK_BASE = %q, want https://hooks.example/api/webhook", cfg.WebhookBase)
+	if cfg.NotifyWebhookURL != "https://hooks.example/api/webhook" {
+		t.Errorf("NOTIFY_WEBHOOK_URL = %q, want https://hooks.example/api/webhook", cfg.NotifyWebhookURL)
 	}
-	if cfg.WebhookID != "hook-id" {
-		t.Errorf("WEBHOOK_ID = %q, want hook-id", cfg.WebhookID)
-	}
-	if cfg.PipedreamAPIToken != "pd-token" {
-		t.Errorf("PIPEDREAM_API_TOKEN = %q, want pd-token", cfg.PipedreamAPIToken)
+	if cfg.NotifyWebhookToken != "hook-token" {
+		t.Errorf("NOTIFY_WEBHOOK_TOKEN = %q, want hook-token", cfg.NotifyWebhookToken)
 	}
 	if cfg.NotifyMaxJobs != 10 {
 		t.Errorf("NOTIFY_MAX_JOBS = %d, want 10", cfg.NotifyMaxJobs)
@@ -114,71 +107,37 @@ func TestLoad_NotifyAndWebhookKnobsFromEnv(t *testing.T) {
 		t.Errorf("HTTP_TIMEOUT_SECONDS = %d, want 45", cfg.HTTPTimeoutSeconds)
 	}
 	if !cfg.NotificationsConfigured() {
-		t.Error("WEBHOOK_BASE and WEBHOOK_ID must report notifications configured")
+		t.Error("NOTIFY_WEBHOOK_URL must report notifications configured")
 	}
-	if target := cfg.WebhookTarget(); target == cfg.WebhookURL {
-		t.Errorf("WebhookTarget must not use WEBHOOK_URL as the send target, got %q", target)
-	}
-}
-
-func TestNotificationsConfigured_RequiresBaseAndID(t *testing.T) {
-	if (Config{WebhookBase: "https://hooks.example"}).NotificationsConfigured() {
-		t.Error("missing WEBHOOK_ID must be unconfigured")
-	}
-	if (Config{WebhookID: "hook"}).NotificationsConfigured() {
-		t.Error("missing WEBHOOK_BASE must be unconfigured")
-	}
-	if !(Config{WebhookBase: "https://hooks.example/", WebhookID: "/hook"}).NotificationsConfigured() {
-		t.Error("trimmed WEBHOOK_BASE and WEBHOOK_ID must be configured")
+	if cfg.NotifyWebhookTarget() != "https://hooks.example/api/webhook" {
+		t.Errorf("NotifyWebhookTarget = %q, want NOTIFY_WEBHOOK_URL", cfg.NotifyWebhookTarget())
 	}
 }
 
-func TestLoad_PipedreamAPITokenStripsQuotes(t *testing.T) {
-	t.Setenv("PIPEDREAM_API_TOKEN", `"quoted-token"`)
+func TestNotificationsConfigured_RequiresURL(t *testing.T) {
+	if (Config{}).NotificationsConfigured() {
+		t.Error("missing NOTIFY_WEBHOOK_URL must be unconfigured")
+	}
+	if (Config{NotifyWebhookToken: "hook-token"}).NotificationsConfigured() {
+		t.Error("token alone must be unconfigured")
+	}
+	if !(Config{NotifyWebhookURL: "  https://hooks.example/api/webhook  "}).NotificationsConfigured() {
+		t.Error("trimmed NOTIFY_WEBHOOK_URL must be configured")
+	}
+}
+
+func TestLoad_NotifyWebhookTokenStripsQuotes(t *testing.T) {
+	t.Setenv("NOTIFY_WEBHOOK_TOKEN", `"quoted-token"`)
 	cfg := Load()
-	if cfg.PipedreamAPIToken != "quoted-token" {
-		t.Errorf("quoted PIPEDREAM_API_TOKEN = %q, want quoted-token", cfg.PipedreamAPIToken)
+	if cfg.NotifyWebhookToken != "quoted-token" {
+		t.Errorf("quoted NOTIFY_WEBHOOK_TOKEN = %q, want quoted-token", cfg.NotifyWebhookToken)
 	}
 }
 
-func TestWebhookTarget_IsTrimmedBaseOnly(t *testing.T) {
-	tests := []struct {
-		base       string
-		id         string
-		wantTarget string
-		wantNotify string
-	}{
-		{
-			base:       "https://hooks.example/api/webhook",
-			id:         "hook-id",
-			wantTarget: "https://hooks.example/api/webhook",
-			wantNotify: "hook-id",
-		},
-		{
-			base:       "https://hooks.example/api/webhook/",
-			id:         "/hook-id",
-			wantTarget: "https://hooks.example/api/webhook",
-			wantNotify: "hook-id",
-		},
-		{
-			base:       "https://hooks.example/api/webhook///",
-			id:         "///hook",
-			wantTarget: "https://hooks.example/api/webhook",
-			wantNotify: "hook",
-		},
-	}
-	for _, tc := range tests {
-		cfg := Config{WebhookBase: tc.base, WebhookID: tc.id, WebhookURL: "http://unused.example"}
-		got := cfg.WebhookTarget()
-		if got != tc.wantTarget {
-			t.Errorf("WebhookTarget(%q) = %q, want %q", tc.base, got, tc.wantTarget)
-		}
-		if notify := cfg.WebhookNotify(); notify != tc.wantNotify {
-			t.Errorf("WebhookNotify(%q) = %q, want %q", tc.id, notify, tc.wantNotify)
-		}
-		if got == cfg.WebhookURL {
-			t.Errorf("WebhookTarget used WEBHOOK_URL %q", cfg.WebhookURL)
-		}
+func TestNotifyWebhookTarget_IsTrimmedURL(t *testing.T) {
+	cfg := Config{NotifyWebhookURL: "  https://hooks.example/api/webhook  "}
+	if got := cfg.NotifyWebhookTarget(); got != "https://hooks.example/api/webhook" {
+		t.Errorf("NotifyWebhookTarget = %q, want trimmed URL", got)
 	}
 }
 

@@ -488,8 +488,12 @@ func NotifyWorkflow(ctx workflow.Context) error {
 		urls[i] = j.JobURL
 		ids[i] = j.ID
 	}
-	msg := domain.BuildReadyMessage(urls)
-	postErr := workflow.ExecuteActivity(httpCtx, ActivitySendNotification, msg).Get(ctx, nil)
+	payload := NotifyPayload{
+		Message: domain.BuildReadyMessage(urls),
+		Count:   len(urls),
+		URLs:    urls,
+	}
+	postErr := workflow.ExecuteActivity(httpCtx, ActivitySendNotification, payload).Get(ctx, nil)
 	if postErr != nil {
 		if err := workflow.ExecuteActivity(dbCtx, ActivityFinishNotificationBatch, FinishNotifyBatchInput{
 			IDs: ids,

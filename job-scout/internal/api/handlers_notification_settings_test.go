@@ -24,8 +24,7 @@ func TestNotificationSettings_GetAndPut(t *testing.T) {
 	h := &Handler{
 		DB: pool,
 		Cfg: config.Config{
-			WebhookBase: "https://hooks.example/api/webhook",
-			WebhookID:   "hook-id",
+			NotifyWebhookURL: "https://hooks.example/api/webhook",
 		},
 	}
 	srv := NewServer("", h)
@@ -121,8 +120,7 @@ func TestNotificationSettings_PutInstallsAndStoresSchedule(t *testing.T) {
 		DB:        pool,
 		Schedules: schedules,
 		Cfg: config.Config{
-			WebhookBase:       "https://hooks.example/api/webhook",
-			WebhookID:         "hook-id",
+			NotifyWebhookURL:  "https://hooks.example/api/webhook",
 			ReportingTimezone: "America/Chicago",
 		},
 	}

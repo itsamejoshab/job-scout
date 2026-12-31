@@ -319,6 +319,9 @@ func TestNotifyTick_ClaimsReadyJobsWithoutFilteringOrDetailGET(t *testing.T) {
 	if probe.lastMessage != want {
 		t.Errorf("POST message = %q, want %q", probe.lastMessage, want)
 	}
+	if probe.lastPayload.Count != 1 || len(probe.lastPayload.URLs) != 1 || probe.lastPayload.URLs[0] != job.JobURL {
+		t.Errorf("POST payload = %+v, want count=1 urls=[%s]", probe.lastPayload, job.JobURL)
+	}
 }
 
 func TestProcessJobWorkflow_EmptyBodyStaysNeedsDetailAndThrottles(t *testing.T) {
@@ -635,6 +638,9 @@ func TestNotifyTick_ClaimsBatchPostsOnceAndMarksNotified(t *testing.T) {
 		newer
 	if probe.lastMessage != wantMsg {
 		t.Errorf("POST message =\n%q\nwant\n%q", probe.lastMessage, wantMsg)
+	}
+	if probe.lastPayload.Count != 2 || len(probe.lastPayload.URLs) != 2 || probe.lastPayload.URLs[0] != older || probe.lastPayload.URLs[1] != newer {
+		t.Errorf("POST payload = %+v, want count=2 urls=[%s %s]", probe.lastPayload, older, newer)
 	}
 	if probe.finish != 0 {
 		t.Errorf("HTTP 200 must keep claim markers, cleanup calls=%d", probe.finish)
@@ -994,6 +1000,7 @@ type activityProbe struct {
 	lastIn            scraper.TickInput
 	lastSource        string
 	lastMessage       string
+	lastPayload       NotifyPayload
 	snapshot          NotifySnapshot
 	applied           []ApplyJobDecisionInput
 	claim             ClaimBatch
@@ -1100,9 +1107,10 @@ func (p *activityProbe) NotificationStatus(context.Context) (NotificationStatus,
 	return p.notifyStatus, nil
 }
 
-func (p *activityProbe) NotifyWebhook(_ context.Context, message string) error {
+func (p *activityProbe) NotifyWebhook(_ context.Context, payload NotifyPayload) error {
 	p.webhook++
-	p.lastMessage = message
+	p.lastPayload = payload
+	p.lastMessage = payload.Message
 	return p.webhookErr
 }
 

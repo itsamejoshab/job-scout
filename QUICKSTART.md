@@ -50,11 +50,11 @@ Copy-Item .\job-scout\.env.sample .\job-scout\.env
 
 Open `job-scout\.env` in a text editor. Notification delivery is optional.
 
-- To send alerts, set `WEBHOOK_BASE` (base URL, no trailing slash if the sample has none) and `WEBHOOK_ID`.
-- Leave both blank to run without notifications. The app stays healthy. Settings can also turn notifications off later.
-- Set `PIPEDREAM_API_TOKEN` only if the webhook uses a static Bearer token. Do not set `WEBHOOK_URL`. That name is not the send target.
+- To send alerts, set `NOTIFY_WEBHOOK_URL` to the full webhook POST URL.
+- Leave it blank to run without notifications. The app stays healthy. Settings can also turn notifications off later.
+- Set `NOTIFY_WEBHOOK_TOKEN` only if the webhook uses a static Bearer token.
 
-When webhook values are set, the worker must open TCP to the host in `WEBHOOK_BASE`. A timeout or connect error is an environment failure.
+When the webhook URL is set, the worker must open TCP to the host in `NOTIFY_WEBHOOK_URL`. A timeout or connect error is an environment failure.
 
 ### 5. Start the stack
 
@@ -115,11 +115,11 @@ cp job-scout/.env.sample job-scout/.env
 
 Open `job-scout/.env` in a text editor. Notification delivery is optional.
 
-- To send alerts, set `WEBHOOK_BASE` (base URL, no trailing slash if the sample has none) and `WEBHOOK_ID`.
-- Leave both blank to run without notifications. The app stays healthy. Settings can also turn notifications off later.
-- Set `PIPEDREAM_API_TOKEN` only if the webhook uses a static Bearer token. Do not set `WEBHOOK_URL`. That name is not the send target.
+- To send alerts, set `NOTIFY_WEBHOOK_URL` to the full webhook POST URL.
+- Leave it blank to run without notifications. The app stays healthy. Settings can also turn notifications off later.
+- Set `NOTIFY_WEBHOOK_TOKEN` only if the webhook uses a static Bearer token.
 
-When webhook values are set, the worker must open TCP to the host in `WEBHOOK_BASE`. A timeout or connect error is an environment failure.
+When the webhook URL is set, the worker must open TCP to the host in `NOTIFY_WEBHOOK_URL`. A timeout or connect error is an environment failure.
 
 Optional: change search settings in `job-scout/internal/db/seed/` before the first start. The API writes those values to the database on startup.
 
@@ -223,11 +223,11 @@ nano job-scout/.env
 
 Notification delivery is optional.
 
-- To send alerts, set `WEBHOOK_BASE` (base URL, no trailing slash if the sample has none) and `WEBHOOK_ID`.
-- Leave both blank to run without notifications. The app stays healthy. Settings can also turn notifications off later.
-- Set `PIPEDREAM_API_TOKEN` only if the webhook uses a static Bearer token. Do not set `WEBHOOK_URL`. That name is not the send target.
+- To send alerts, set `NOTIFY_WEBHOOK_URL` to the full webhook POST URL.
+- Leave it blank to run without notifications. The app stays healthy. Settings can also turn notifications off later.
+- Set `NOTIFY_WEBHOOK_TOKEN` only if the webhook uses a static Bearer token.
 
-When webhook values are set, the worker must open TCP to the host in `WEBHOOK_BASE`. A timeout or connect error is an environment failure. If Home Assistant runs on another device on your LAN, use that device IP in `WEBHOOK_BASE`. `localhost` on the Pi is the Pi itself, not your laptop.
+When the webhook URL is set, the worker must open TCP to the host in `NOTIFY_WEBHOOK_URL`. A timeout or connect error is an environment failure. If the receiver runs on another device on your LAN, use that device IP in `NOTIFY_WEBHOOK_URL`. `localhost` on the Pi is the Pi itself, not your laptop.
 
 Optional: change search settings in `job-scout/internal/db/seed/` before the first start. The API writes those values to the database on startup.
 

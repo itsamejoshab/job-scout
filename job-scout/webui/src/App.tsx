@@ -1431,7 +1431,7 @@ function SettingsPage() {
           <div>
             <h2 className="text-base font-semibold tracking-tight">Notifications</h2>
             <p className="text-xs text-muted-foreground">
-              Turn email delivery on or off. Webhook values stay optional in the env file.
+              Turn delivery on or off. The webhook URL stays optional in the env file.
             </p>
           </div>
         </div>
