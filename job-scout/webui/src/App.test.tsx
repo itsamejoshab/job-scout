@@ -455,7 +455,7 @@ function renderPath(path: string, options: RenderOptions = {}) {
           ? {}
           : {
               reason: payload.enabled
-                ? "Webhook delivery is not configured. Set WEBHOOK_BASE and WEBHOOK_ID."
+                ? "Webhook delivery is not configured. Set NOTIFY_WEBHOOK_URL."
                 : "Notifications are turned off in Settings.",
             }),
       };
@@ -874,7 +874,7 @@ describe("operator shell", () => {
     renderPath("/dashboard", {
       notifyResponse: {
         status: "notifications_disabled",
-        reason: "Webhook delivery is not configured. Set WEBHOOK_BASE and WEBHOOK_ID.",
+        reason: "Webhook delivery is not configured. Set NOTIFY_WEBHOOK_URL.",
         enabled: true,
         configured: false,
         active: false,
@@ -884,7 +884,7 @@ describe("operator shell", () => {
     await user.click(await screen.findByRole("button", { name: "Send Email" }));
 
     expect(await screen.findByRole("status")).toHaveTextContent(
-      "Webhook delivery is not configured. Set WEBHOOK_BASE and WEBHOOK_ID.",
+      "Webhook delivery is not configured. Set NOTIFY_WEBHOOK_URL.",
     );
     expect(screen.queryByRole("link", { name: "manual-notify-1" })).not.toBeInTheDocument();
   });

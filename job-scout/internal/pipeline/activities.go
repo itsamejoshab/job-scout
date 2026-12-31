@@ -275,12 +275,12 @@ func (a *Activities) claim_notification_batch(ctx context.Context) (ClaimBatch, 
 	return out, nil
 }
 
-// send_notification POSTs the lead message once. MaximumAttempts must be 1.
-func (a *Activities) send_notification(ctx context.Context, message string) error {
+// send_notification POSTs the lead payload once. MaximumAttempts must be 1.
+func (a *Activities) send_notification(ctx context.Context, payload NotifyPayload) error {
 	if a.Webhook == nil {
 		return fmt.Errorf("webhook client is not configured")
 	}
-	return a.Webhook.PostMessage(ctx, message)
+	return a.Webhook.PostMessage(ctx, payload)
 }
 
 // ResolveNotificationStatus combines the Settings toggle with webhook env.
@@ -294,7 +294,7 @@ func ResolveNotificationStatus(enabled, configured bool) NotificationStatus {
 	case !enabled:
 		status.Reason = "Notifications are turned off in Settings."
 	case !configured:
-		status.Reason = "Webhook delivery is not configured. Set WEBHOOK_BASE and WEBHOOK_ID."
+		status.Reason = "Webhook delivery is not configured. Set NOTIFY_WEBHOOK_URL."
 	}
 	return status
 }

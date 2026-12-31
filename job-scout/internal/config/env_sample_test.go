@@ -24,9 +24,8 @@ func TestEnvSample_DocumentsEveryRuntimeKnob(t *testing.T) {
 		"TEMPORAL_UI_ADDRESS":          "http://localhost:8082",
 		"REPORTING_TIMEZONE":           "America/New_York",
 		"API_PORT":                     "8000",
-		"WEBHOOK_BASE":                 "",
-		"WEBHOOK_ID":                   "",
-		"PIPEDREAM_API_TOKEN":          "",
+		"NOTIFY_WEBHOOK_URL":           "",
+		"NOTIFY_WEBHOOK_TOKEN":         "",
 		"DEBUG":                        "0",
 		"SCRAPE_SCHEDULE_SECONDS":      "600",
 		"NOTIFY_CRON":                  "39 7,17,20 * * *",
@@ -42,11 +41,13 @@ func TestEnvSample_DocumentsEveryRuntimeKnob(t *testing.T) {
 			t.Errorf(".env.sample %s = %q, want %q", key, knobs[key], val)
 		}
 	}
-	if _, ok := knobs["WEBHOOK_URL"]; ok {
-		t.Error(".env.sample must not set WEBHOOK_URL as an active send-target knob")
+	for _, legacy := range []string{"WEBHOOK_BASE", "WEBHOOK_ID", "WEBHOOK_URL", "PIPEDREAM_API_TOKEN"} {
+		if _, ok := knobs[legacy]; ok {
+			t.Errorf(".env.sample must not set legacy knob %s", legacy)
+		}
 	}
-	if knobs["PIPEDREAM_API_TOKEN"] != "" {
-		t.Error(".env.sample PIPEDREAM_API_TOKEN must be an empty placeholder")
+	if knobs["NOTIFY_WEBHOOK_TOKEN"] != "" {
+		t.Error(".env.sample NOTIFY_WEBHOOK_TOKEN must be an empty placeholder")
 	}
 	if _, ok := knobs["CLIENT_ID"]; ok {
 		t.Error(".env.sample must not set CLIENT_ID")

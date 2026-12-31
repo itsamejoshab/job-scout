@@ -29,11 +29,8 @@ type Config struct {
 	LogLevel    string
 	Debug       bool
 
-	WebhookID   string
-	WebhookURL  string
-	WebhookBase string
-
-	PipedreamAPIToken string
+	NotifyWebhookURL   string
+	NotifyWebhookToken string
 
 	HTTPTimeoutSeconds        int
 	ScrapeErrorBackoffSeconds int
@@ -124,20 +121,15 @@ func parseApifyBudgetCents() int {
 	return cents
 }
 
-// WebhookTarget is WEBHOOK_BASE with trailing slashes removed. It is the send URL.
-func (c Config) WebhookTarget() string {
-	return strings.TrimRight(c.WebhookBase, "/")
+// NotifyWebhookTarget is NOTIFY_WEBHOOK_URL with surrounding space removed.
+func (c Config) NotifyWebhookTarget() string {
+	return strings.TrimSpace(c.NotifyWebhookURL)
 }
 
-// WebhookNotify is WEBHOOK_ID with leading slashes removed. It is the JSON notify value.
-func (c Config) WebhookNotify() string {
-	return strings.TrimLeft(c.WebhookID, "/")
-}
-
-// NotificationsConfigured is true when WEBHOOK_BASE and WEBHOOK_ID are set.
-// PIPEDREAM_API_TOKEN stays optional.
+// NotificationsConfigured is true when NOTIFY_WEBHOOK_URL is set.
+// NOTIFY_WEBHOOK_TOKEN stays optional.
 func (c Config) NotificationsConfigured() bool {
-	return c.WebhookTarget() != "" && c.WebhookNotify() != ""
+	return c.NotifyWebhookTarget() != ""
 }
 
 const TaskQueue = "main-task-queue"
@@ -237,10 +229,8 @@ func Load() Config {
 		Version:                   getenv("VERSION", "1.0.0"),
 		LogLevel:                  getenv("LOG_LEVEL", "INFO"),
 		Debug:                     getenvBoolFlag("DEBUG"),
-		WebhookID:                 getenv("WEBHOOK_ID", ""),
-		WebhookURL:                getenv("WEBHOOK_URL", ""),
-		WebhookBase:               getenv("WEBHOOK_BASE", ""),
-		PipedreamAPIToken:         trimEnvQuotes(getenv("PIPEDREAM_API_TOKEN", "")),
+		NotifyWebhookURL:          strings.TrimSpace(getenv("NOTIFY_WEBHOOK_URL", "")),
+		NotifyWebhookToken:        trimEnvQuotes(getenv("NOTIFY_WEBHOOK_TOKEN", "")),
 		HTTPTimeoutSeconds:        getenvInt("HTTP_TIMEOUT_SECONDS", 30),
 		ScrapeErrorBackoffSeconds: getenvInt("SCRAPE_ERROR_BACKOFF_SECONDS", 300),
 		NotifyMaxJobs:             getenvInt("NOTIFY_MAX_JOBS", 25),

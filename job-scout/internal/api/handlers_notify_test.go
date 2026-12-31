@@ -16,8 +16,7 @@ func TestNotify_StartsNotifyTickAsyncWithManualWorkflowID(t *testing.T) {
 	h := &Handler{
 		Temporal: fake,
 		Cfg: config.Config{
-			WebhookBase: "https://hooks.example/api/webhook",
-			WebhookID:   "hook-id",
+			NotifyWebhookURL: "https://hooks.example/api/webhook",
 		},
 	}
 	srv := NewServer("", h)

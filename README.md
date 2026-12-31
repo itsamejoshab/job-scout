@@ -102,7 +102,7 @@ Open [http://localhost:5173](http://localhost:5173) after `make up`. That is the
 
 ## Optional capabilities
 
-Job Scout starts without Apify or Pipedream credentials. A provider or notification service that needs an external account stays disabled until you add its values to `job-scout/.env` and restart the stack.
+Job Scout starts without Apify credentials or a notification webhook. A provider or notification service that needs an external account stays disabled until you add its values to `job-scout/.env` and restart the stack.
 
 ### Dice and Indeed jobs through Apify
 
@@ -123,25 +123,33 @@ If `APIFY_API_TOKEN` is empty, Job Scout does not start Dice or Indeed actor run
 
 `APIFY_MONTHLY_BUDGET_USD` is a Job Scout spend limit. The default is `$1.00`. Job Scout counts all actor runs in the Apify account from the 21st of one month to the next 21st. It blocks new Dice and Indeed runs when the budget is used. It also blocks a new run while another account run has an unknown final cost.
 
-### Notifications through Pipedream
+### Notifications through a webhook
 
-Notifications are optional. Job Scout can send one JSON webhook request to a [Pipedream](https://pipedream.com/) workflow. You can use that workflow to send email or connect another notification service.
+Notifications are optional. Job Scout can POST one JSON request to any HTTP webhook. You can point that URL at n8n, Home Assistant, or another receiver, then send email or trigger any other action from the payload.
 
-1. Create a Pipedream workflow with an HTTP trigger.
-2. Configure the workflow to read `notify` and `message` from the JSON request.
-3. Add the workflow values to `job-scout/.env`:
+The request body is:
 
-```dotenv
-WEBHOOK_BASE=https://your-pipedream-endpoint.example
-WEBHOOK_ID=your-notification-id
-PIPEDREAM_API_TOKEN=
+```json
+{
+  "message": "there are 2 new jobs ready for review:\nhttps://...\nhttps://...",
+  "count": 2,
+  "urls": ["https://...", "https://..."]
+}
 ```
 
-4. Set `PIPEDREAM_API_TOKEN` only when your endpoint requires a static Bearer token.
-5. Restart the API and worker with `make restart`.
-6. Keep **Enable notifications** selected in Settings.
+1. Create an HTTP webhook receiver.
+2. Add the receiver URL to `job-scout/.env`:
 
-If `WEBHOOK_BASE` or `WEBHOOK_ID` is empty, notification delivery stays disabled and Job Scout continues to process jobs. You can also clear **Enable notifications** in Settings without removing the environment values.
+```dotenv
+NOTIFY_WEBHOOK_URL=https://your-webhook-endpoint.example
+NOTIFY_WEBHOOK_TOKEN=
+```
+
+3. Set `NOTIFY_WEBHOOK_TOKEN` only when your endpoint requires a static Bearer token.
+4. Restart the API and worker with `make restart`.
+5. Keep **Enable notifications** selected in Settings.
+
+If `NOTIFY_WEBHOOK_URL` is empty, notification delivery stays disabled and Job Scout continues to process jobs. You can also clear **Enable notifications** in Settings without removing the environment values. The worker must be able to reach the webhook host. When the receiver runs on another machine on your LAN, use that device IP in `NOTIFY_WEBHOOK_URL`.
 
 ## API endpoints
 
