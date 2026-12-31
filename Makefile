@@ -27,6 +27,7 @@ help:
 	@echo "connect-db    - psql into the postgres container"
 	@echo "run           - POST /api/v0/run"
 	@echo "notify        - POST /api/v0/notify"
+	@echo "linkedin-test - one LinkedIn guest-search GET; reports 429 or OK"
 
 # ---------- docker stack ----------
 up:
@@ -83,3 +84,6 @@ run:
 notify:
 	@curl -s -X POST "$(API_BASE_URL)/notify"
 	@echo ""
+
+linkedin-test:
+	@bash ./scripts/linkedin-test.sh
