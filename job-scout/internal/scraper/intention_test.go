@@ -75,3 +75,43 @@ func TestDeriveSearchIntention_Fantastic(t *testing.T) {
 		})
 	}
 }
+
+func TestDeriveSearchIntention_ZipRecruiterFilter(t *testing.T) {
+	cases := []struct {
+		filter   string
+		location string
+		want     string
+	}{
+		{"on_site", "Port Orange, FL", db.SearchIntentionOnsite},
+		{"remote", "Port Orange, FL", db.SearchIntentionRemote},
+		{"hybrid", "Port Orange, FL", db.SearchIntentionHybrid},
+		{"", "Remote", db.SearchIntentionRemote},
+	}
+	for _, tc := range cases {
+		got := DeriveSearchIntention(db.SourceZipRecruiter, map[string]string{"location": tc.location}, tc.filter)
+		if got != tc.want {
+			t.Errorf("filter=%q location=%q got %q want %q", tc.filter, tc.location, got, tc.want)
+		}
+	}
+}
+
+func TestDeriveSearchIntention_Glassdoor(t *testing.T) {
+	cases := []struct {
+		includeRemote string
+		location      string
+		want          string
+	}{
+		{"false", "Port Orange, FL", db.SearchIntentionOnsite},
+		{"true", "United States", db.SearchIntentionRemote},
+		{"false", "Remote", db.SearchIntentionRemote},
+	}
+	for _, tc := range cases {
+		got := DeriveSearchIntention(db.SourceGlassdoor, map[string]string{
+			"include_remote": tc.includeRemote,
+			"location":       tc.location,
+		}, "")
+		if got != tc.want {
+			t.Errorf("include_remote=%q location=%q got %q want %q", tc.includeRemote, tc.location, got, tc.want)
+		}
+	}
+}

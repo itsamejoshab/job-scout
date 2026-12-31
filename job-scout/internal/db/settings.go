@@ -419,6 +419,23 @@ func normalizeSearchQueries(source JobSource, in []map[string]string) []map[stri
 				item["radius"] = query["radius"]
 			}
 		case SourceFantastic:
+		case SourceZipRecruiter:
+			if _, ok := query["include_remote"]; ok {
+				item["include_remote"] = query["include_remote"]
+			}
+			if _, ok := query["include_hybrid"]; ok {
+				item["include_hybrid"] = query["include_hybrid"]
+			}
+			if _, ok := query["radius"]; ok {
+				item["radius"] = query["radius"]
+			}
+		case SourceGlassdoor:
+			if _, ok := query["include_remote"]; ok {
+				item["include_remote"] = query["include_remote"]
+			}
+			if _, ok := query["radius"]; ok {
+				item["radius"] = query["radius"]
+			}
 		default:
 			if _, ok := query["f_WT"]; ok {
 				item["f_WT"] = query["f_WT"]
@@ -548,6 +565,72 @@ func FantasticSearchQueries(in FantasticProviderOptions) []map[string]string {
 		})
 	}
 	return out
+}
+
+// ParseZipRecruiterOptions maps provider_options onto the typed ZipRecruiter struct.
+func ParseZipRecruiterOptions(in map[string]any) (ZipRecruiterProviderOptions, error) {
+	raw, err := json.Marshal(normalizeProviderOptionsMap(in))
+	if err != nil {
+		return ZipRecruiterProviderOptions{}, err
+	}
+	var out ZipRecruiterProviderOptions
+	if err := json.Unmarshal(raw, &out); err != nil {
+		return ZipRecruiterProviderOptions{}, err
+	}
+	return out, nil
+}
+
+// DefaultZipRecruiterOptions returns the seed defaults for ZipRecruiter actor options.
+func DefaultZipRecruiterOptions() ZipRecruiterProviderOptions {
+	return ZipRecruiterProviderOptions{
+		JobType:        "full_time",
+		PostedWithin:   "today",
+		MaxItems:       50,
+		IncludeDetails: true,
+		Sort:           "date",
+	}
+}
+
+// ZipRecruiterOptionsMap converts typed ZipRecruiter options to a JSON object map.
+func ZipRecruiterOptionsMap(in ZipRecruiterProviderOptions) map[string]any {
+	return map[string]any{
+		"jobType":        in.JobType,
+		"postedWithin":   in.PostedWithin,
+		"maxItems":       in.MaxItems,
+		"includeDetails": in.IncludeDetails,
+		"sort":           in.Sort,
+	}
+}
+
+// ParseGlassdoorOptions maps provider_options onto the typed Glassdoor struct.
+func ParseGlassdoorOptions(in map[string]any) (GlassdoorProviderOptions, error) {
+	raw, err := json.Marshal(normalizeProviderOptionsMap(in))
+	if err != nil {
+		return GlassdoorProviderOptions{}, err
+	}
+	var out GlassdoorProviderOptions
+	if err := json.Unmarshal(raw, &out); err != nil {
+		return GlassdoorProviderOptions{}, err
+	}
+	return out, nil
+}
+
+// DefaultGlassdoorOptions returns the seed defaults for Glassdoor actor options.
+func DefaultGlassdoorOptions() GlassdoorProviderOptions {
+	return GlassdoorProviderOptions{
+		DaysOld: 1,
+		Limit:   25,
+		SortBy:  "date_desc",
+	}
+}
+
+// GlassdoorOptionsMap converts typed Glassdoor options to a JSON object map.
+func GlassdoorOptionsMap(in GlassdoorProviderOptions) map[string]any {
+	return map[string]any{
+		"daysOld": in.DaysOld,
+		"limit":   in.Limit,
+		"sortBy":  in.SortBy,
+	}
 }
 
 func normalizeFantasticQuery(in FantasticQuery) FantasticQuery {

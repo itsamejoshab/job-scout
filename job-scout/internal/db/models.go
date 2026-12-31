@@ -11,15 +11,17 @@ import (
 type JobSource string
 
 const (
-	SourceLinkedIn  JobSource = "LINKEDIN"
-	SourceIndeed    JobSource = "INDEED"
-	SourceDice      JobSource = "DICE"
-	SourceFantastic JobSource = "FANTASTIC"
+	SourceLinkedIn     JobSource = "LINKEDIN"
+	SourceIndeed       JobSource = "INDEED"
+	SourceDice         JobSource = "DICE"
+	SourceFantastic    JobSource = "FANTASTIC"
+	SourceZipRecruiter JobSource = "ZIPRECRUITER"
+	SourceGlassdoor    JobSource = "GLASSDOOR"
 )
 
 // AllJobSources lists every valid source, used for validation messages.
 func AllJobSources() []JobSource {
-	return []JobSource{SourceLinkedIn, SourceIndeed, SourceDice, SourceFantastic}
+	return []JobSource{SourceLinkedIn, SourceIndeed, SourceDice, SourceFantastic, SourceZipRecruiter, SourceGlassdoor}
 }
 
 // ParseJobSource normalizes case and validates. The old Python app was
@@ -35,6 +37,10 @@ func ParseJobSource(s string) (JobSource, error) {
 		return SourceDice, nil
 	case SourceFantastic:
 		return SourceFantastic, nil
+	case SourceZipRecruiter:
+		return SourceZipRecruiter, nil
+	case SourceGlassdoor:
+		return SourceGlassdoor, nil
 	default:
 		return "", fmt.Errorf("invalid job source: %s (valid: %v)", s, AllJobSources())
 	}
@@ -181,6 +187,93 @@ func ValidFantasticEmploymentType(value string) bool {
 	value = strings.TrimSpace(value)
 	for _, allowed := range FantasticEmploymentTypes {
 		if value == allowed {
+			return true
+		}
+	}
+	return false
+}
+
+// ZipRecruiterProviderOptions is the typed view of ZipRecruiter provider_options JSON.
+type ZipRecruiterProviderOptions struct {
+	JobType        string `json:"jobType"`
+	PostedWithin   string `json:"postedWithin"`
+	MaxItems       int    `json:"maxItems"`
+	IncludeDetails bool   `json:"includeDetails"`
+	Sort           string `json:"sort"`
+}
+
+// ZipRecruiterAllowedRadii is the actor radius whitelist in miles.
+var ZipRecruiterAllowedRadii = []string{"5", "10", "25", "50", "100"}
+
+// ZipRecruiterJobTypes is the actor whitelist for jobType.
+var ZipRecruiterJobTypes = []string{"full_time", "part_time", "contract", "internship", "temporary"}
+
+// ZipRecruiterPostedWithin is the actor whitelist for postedWithin.
+var ZipRecruiterPostedWithin = []string{"anytime", "today", "3days", "week", "2weeks", "month"}
+
+// ZipRecruiterSorts is the actor whitelist for sort.
+var ZipRecruiterSorts = []string{"relevance", "date", "distance", "salary"}
+
+const (
+	ZipRecruiterMinItems = 1
+	ZipRecruiterMaxItems = 5000
+	ZipRecruiterMaxPages = 50
+)
+
+// ValidZipRecruiterRadius reports whether radius is an allowed ZipRecruiter mile value.
+func ValidZipRecruiterRadius(radius string) bool {
+	return zipRecruiterAllowed(radius, ZipRecruiterAllowedRadii)
+}
+
+// ValidZipRecruiterJobType reports whether value is an allowed actor job type.
+func ValidZipRecruiterJobType(value string) bool {
+	return zipRecruiterAllowed(value, ZipRecruiterJobTypes)
+}
+
+// ValidZipRecruiterPostedWithin reports whether value is an allowed actor date filter.
+func ValidZipRecruiterPostedWithin(value string) bool {
+	return zipRecruiterAllowed(value, ZipRecruiterPostedWithin)
+}
+
+// ValidZipRecruiterSort reports whether value is an allowed actor sort.
+func ValidZipRecruiterSort(value string) bool {
+	return zipRecruiterAllowed(value, ZipRecruiterSorts)
+}
+
+// GlassdoorProviderOptions is the typed view of Glassdoor provider_options JSON.
+type GlassdoorProviderOptions struct {
+	DaysOld int    `json:"daysOld"`
+	Limit   int    `json:"limit"`
+	SortBy  string `json:"sortBy"`
+}
+
+// GlassdoorAllowedRadii is the actor radius whitelist in miles.
+var GlassdoorAllowedRadii = []string{"0", "5", "10", "15", "25", "50", "100"}
+
+// GlassdoorSorts is the actor whitelist for sortBy.
+var GlassdoorSorts = []string{"relevant_desc", "date_desc"}
+
+const (
+	GlassdoorMinDays  = 1
+	GlassdoorMaxDays  = 30
+	GlassdoorMinLimit = 1
+	GlassdoorMaxLimit = 1000
+)
+
+// ValidGlassdoorRadius reports whether radius is an allowed Glassdoor mile value.
+func ValidGlassdoorRadius(radius string) bool {
+	return zipRecruiterAllowed(radius, GlassdoorAllowedRadii)
+}
+
+// ValidGlassdoorSort reports whether value is an allowed actor sort.
+func ValidGlassdoorSort(value string) bool {
+	return zipRecruiterAllowed(value, GlassdoorSorts)
+}
+
+func zipRecruiterAllowed(value string, allowed []string) bool {
+	value = strings.TrimSpace(value)
+	for _, item := range allowed {
+		if value == item {
 			return true
 		}
 	}

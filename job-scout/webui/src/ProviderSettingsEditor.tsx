@@ -12,6 +12,8 @@ import {
   type IndeedProviderOptions,
   type ProviderSettings,
   type ProviderSettingsInput,
+  type ZipRecruiterProviderOptions,
+  type GlassdoorProviderOptions,
 } from "./api";
 import { CollapseToggle } from "./CollapseToggle";
 import { Badge } from "./components/ui/badge";
@@ -38,6 +40,12 @@ const indeedJobTypes = [
 
 const indeedFromDays = ["1", "3", "7", "14"] as const;
 const indeedRadii = ["0", "5", "10", "15", "25", "35", "50", "100"] as const;
+const zipRecruiterJobTypes = ["full_time", "part_time", "contract", "internship", "temporary"] as const;
+const zipRecruiterPostedWithin = ["anytime", "today", "3days", "week", "2weeks", "month"] as const;
+const zipRecruiterSorts = ["relevance", "date", "distance", "salary"] as const;
+const zipRecruiterRadii = ["5", "10", "25", "50", "100"] as const;
+const glassdoorRadii = ["0", "5", "10", "15", "25", "50", "100"] as const;
+const glassdoorSorts = ["relevant_desc", "date_desc"] as const;
 const fantasticWorkArrangements = ["On-site", "Hybrid", "Remote OK", "Remote Solely"] as const;
 const fantasticEmploymentTypes = [
   "FULL_TIME",
@@ -86,14 +94,29 @@ interface IndeedMatrix {
   locations: IndeedLocation[];
 }
 
+interface GlassdoorLocation {
+  location: string;
+  radius: string;
+  includeRemote: boolean;
+}
+
+interface GlassdoorMatrix {
+  queries: string[];
+  locations: GlassdoorLocation[];
+}
+
 interface ProviderDraft extends ProviderSettingsInput {
   linkedInMatrix?: LinkedInMatrix;
   diceMatrix?: DiceMatrix;
   indeedMatrix?: IndeedMatrix;
+  zipRecruiterMatrix?: IndeedMatrix;
+  glassdoorMatrix?: GlassdoorMatrix;
   fantasticQueries?: FantasticQuery[];
 }
 
 const defaultIndeedRadius = "15";
+const defaultZipRecruiterRadius = "25";
+const defaultGlassdoorRadius = "25";
 
 function defaultIndeedOptions(): IndeedProviderOptions {
   return {
@@ -123,6 +146,56 @@ function toIndeedOptions(raw: ProviderSettings["provider_options"]): IndeedProvi
     includeSimilarJobs: typeof options.includeSimilarJobs === "boolean"
       ? options.includeSimilarJobs
       : defaults.includeSimilarJobs,
+  };
+}
+
+function defaultZipRecruiterOptions(): ZipRecruiterProviderOptions {
+  return {
+    jobType: "full_time",
+    postedWithin: "today",
+    maxItems: 50,
+    includeDetails: true,
+    sort: "date",
+  };
+}
+
+function defaultGlassdoorOptions(): GlassdoorProviderOptions {
+  return {
+    daysOld: 1,
+    limit: 25,
+    sortBy: "date_desc",
+  };
+}
+
+function toGlassdoorOptions(raw: ProviderSettings["provider_options"]): GlassdoorProviderOptions {
+  const defaults = defaultGlassdoorOptions();
+  if (!raw || typeof raw !== "object") {
+    return defaults;
+  }
+  const options = raw as Partial<GlassdoorProviderOptions>;
+  return {
+    daysOld: typeof options.daysOld === "number" && options.daysOld > 0 ? options.daysOld : defaults.daysOld,
+    limit: typeof options.limit === "number" && options.limit > 0 ? options.limit : defaults.limit,
+    sortBy: typeof options.sortBy === "string" && options.sortBy ? options.sortBy : defaults.sortBy,
+  };
+}
+
+function toZipRecruiterOptions(raw: ProviderSettings["provider_options"]): ZipRecruiterProviderOptions {
+  const defaults = defaultZipRecruiterOptions();
+  if (!raw || typeof raw !== "object") {
+    return defaults;
+  }
+  const options = raw as Partial<ZipRecruiterProviderOptions>;
+  return {
+    jobType: typeof options.jobType === "string" && options.jobType ? options.jobType : defaults.jobType,
+    postedWithin: typeof options.postedWithin === "string" && options.postedWithin
+      ? options.postedWithin
+      : defaults.postedWithin,
+    maxItems: typeof options.maxItems === "number" && options.maxItems > 0 ? options.maxItems : defaults.maxItems,
+    includeDetails: typeof options.includeDetails === "boolean"
+      ? options.includeDetails
+      : defaults.includeDetails,
+    sort: typeof options.sort === "string" && options.sort ? options.sort : defaults.sort,
   };
 }
 
@@ -276,6 +349,75 @@ function toIndeedMatrix(
   return { queries, locations };
 }
 
+function glassdoorLocationKey(location: string, includeRemote: boolean) {
+  return `${location}\0${includeRemote ? "1" : "0"}`;
+}
+
+function toGlassdoorMatrix(
+  searchQueries: ProviderSettings["search_queries"],
+  fallbackRadius = defaultGlassdoorRadius,
+): GlassdoorMatrix {
+  const queries: string[] = [];
+  const locations: GlassdoorLocation[] = [];
+  const seen = new Map<string, number>();
+
+  for (const query of searchQueries) {
+    if (!queries.includes(query.keywords)) {
+      queries.push(query.keywords);
+    }
+    const includeRemote = flagValue(query.include_remote);
+    const radius = typeof query.radius === "string" && query.radius
+      ? query.radius
+      : fallbackRadius;
+    const key = glassdoorLocationKey(query.location, includeRemote);
+    const existing = seen.get(key);
+    if (existing === undefined) {
+      seen.set(key, locations.length);
+      locations.push({ location: query.location, radius, includeRemote });
+      continue;
+    }
+    locations[existing] = { location: query.location, radius, includeRemote };
+  }
+
+  return { queries, locations };
+}
+
+function fromGlassdoorMatrix(matrix: GlassdoorMatrix): ProviderSettingsInput["search_queries"] {
+  const locations: GlassdoorLocation[] = [];
+  const seen = new Map<string, number>();
+  for (const location of matrix.locations) {
+    const city = location.location.trim();
+    if (city === "") {
+      locations.push(location);
+      continue;
+    }
+    const key = glassdoorLocationKey(city, location.includeRemote);
+    const existing = seen.get(key);
+    if (existing === undefined) {
+      seen.set(key, locations.length);
+      locations.push({
+        location: location.location,
+        radius: location.radius,
+        includeRemote: location.includeRemote,
+      });
+      continue;
+    }
+    locations[existing] = {
+      location: location.location,
+      radius: location.radius,
+      includeRemote: location.includeRemote,
+    };
+  }
+  return matrix.queries.flatMap((keywords) =>
+    locations.map((location) => ({
+      keywords,
+      location: location.location,
+      radius: location.radius,
+      include_remote: location.includeRemote,
+    })),
+  );
+}
+
 function fromIndeedMatrix(matrix: IndeedMatrix): ProviderSettingsInput["search_queries"] {
   const locations: IndeedLocation[] = [];
   const seen = new Map<string, number>();
@@ -390,6 +532,18 @@ function toInput(settings: ProviderSettings): ProviderDraft {
   const indeedOptions = settings.job_source === "INDEED"
     ? toIndeedOptions(settings.provider_options)
     : undefined;
+  const zipRecruiterMatrix = settings.job_source === "ZIPRECRUITER"
+    ? toIndeedMatrix(settings.search_queries, defaultZipRecruiterRadius)
+    : undefined;
+  const zipRecruiterOptions = settings.job_source === "ZIPRECRUITER"
+    ? toZipRecruiterOptions(settings.provider_options)
+    : undefined;
+  const glassdoorMatrix = settings.job_source === "GLASSDOOR"
+    ? toGlassdoorMatrix(settings.search_queries, defaultGlassdoorRadius)
+    : undefined;
+  const glassdoorOptions = settings.job_source === "GLASSDOOR"
+    ? toGlassdoorOptions(settings.provider_options)
+    : undefined;
   const fantasticQueries = settings.job_source === "FANTASTIC"
     ? toFantasticQueries(settings.provider_options)
     : undefined;
@@ -398,33 +552,46 @@ function toInput(settings: ProviderSettings): ProviderDraft {
     scrape_interval_seconds: settings.scrape_interval_seconds,
     timespan_code: settings.job_source === "INDEED" && indeedOptions
       ? indeedOptions.fromDays
-      : settings.job_source === "FANTASTIC"
-        ? "all"
-        : settings.timespan_code,
+      : settings.job_source === "ZIPRECRUITER" && zipRecruiterOptions
+        ? zipRecruiterOptions.postedWithin
+        : settings.job_source === "GLASSDOOR" && glassdoorOptions
+          ? String(glassdoorOptions.daysOld)
+          : settings.job_source === "FANTASTIC"
+            ? "all"
+            : settings.timespan_code,
     pages_to_scrape: settings.pages_to_scrape,
     rounds: settings.rounds,
     search_queries: settings.job_source === "DICE" && diceMatrix
       ? fromDiceMatrix(diceMatrix)
       : settings.job_source === "INDEED" && indeedMatrix
         ? fromIndeedMatrix(indeedMatrix)
-        : settings.job_source === "FANTASTIC" && fantasticQueries
-          ? fromFantasticQueries(fantasticQueries)
-          : settings.search_queries.map((query) => ({
-            keywords: query.keywords,
-            location: query.location,
-            f_WT: query.f_WT ?? "",
-          })),
+        : settings.job_source === "ZIPRECRUITER" && zipRecruiterMatrix
+          ? fromIndeedMatrix(zipRecruiterMatrix)
+          : settings.job_source === "GLASSDOOR" && glassdoorMatrix
+            ? fromGlassdoorMatrix(glassdoorMatrix)
+            : settings.job_source === "FANTASTIC" && fantasticQueries
+              ? fromFantasticQueries(fantasticQueries)
+              : settings.search_queries.map((query) => ({
+              keywords: query.keywords,
+              location: query.location,
+              f_WT: query.f_WT ?? "",
+            })),
     global_searches: settings.job_source === "DICE" ||
       settings.job_source === "INDEED" ||
+      settings.job_source === "ZIPRECRUITER" ||
+      settings.job_source === "GLASSDOOR" ||
       settings.job_source === "FANTASTIC"
       ? []
       : [...settings.global_searches],
-    provider_options: indeedOptions ?? (fantasticQueries ? fantasticOptions(fantasticQueries) : undefined),
+    provider_options: indeedOptions ?? zipRecruiterOptions ?? glassdoorOptions ??
+      (fantasticQueries ? fantasticOptions(fantasticQueries) : undefined),
     linkedInMatrix: settings.job_source === "LINKEDIN"
       ? toLinkedInMatrix(settings.search_queries)
       : undefined,
     diceMatrix,
     indeedMatrix,
+    zipRecruiterMatrix,
+    glassdoorMatrix,
     fantasticQueries,
   };
 }
@@ -1031,6 +1198,449 @@ function IndeedSearchEditor({
   );
 }
 
+function ZipRecruiterSearchEditor({
+  matrix,
+  options,
+  onMatrixChange,
+  onOptionsChange,
+}: {
+  matrix: IndeedMatrix;
+  options: ZipRecruiterProviderOptions;
+  onMatrixChange: (matrix: IndeedMatrix) => void;
+  onOptionsChange: (options: ZipRecruiterProviderOptions) => void;
+}) {
+  return (
+    <>
+      <SettingsGroup
+        title="ZipRecruiter run options"
+        hint="Shared actor filters for every query and location pair."
+      >
+        <SettingRow label="Job type">
+          <select
+            aria-label="ZipRecruiter job type"
+            className="field-sm w-36 shrink-0"
+            value={options.jobType}
+            onChange={(event) => onOptionsChange({ ...options, jobType: event.target.value })}
+          >
+            {zipRecruiterJobTypes.map((jobType) => (
+              <option key={jobType} value={jobType}>{jobType}</option>
+            ))}
+          </select>
+        </SettingRow>
+        <SettingRow label="Posted within" hint="Only jobs posted in this window. Saved as the timespan code.">
+          <select
+            aria-label="ZipRecruiter posted within"
+            className="field-sm w-28 shrink-0"
+            value={options.postedWithin}
+            onChange={(event) => onOptionsChange({ ...options, postedWithin: event.target.value })}
+          >
+            {zipRecruiterPostedWithin.map((postedWithin) => (
+              <option key={postedWithin} value={postedWithin}>{postedWithin}</option>
+            ))}
+          </select>
+        </SettingRow>
+        <SettingRow label="Max items" hint="Maximum jobs to scrape per actor run.">
+          <input
+            type="number"
+            min={1}
+            max={5000}
+            aria-label="ZipRecruiter max items"
+            className="field-sm w-24 shrink-0 tabular-nums"
+            value={options.maxItems}
+            onChange={(event) => onOptionsChange({
+              ...options,
+              maxItems: Number(event.target.value),
+            })}
+          />
+        </SettingRow>
+        <SettingRow label="Include details" hint="Fetch full job descriptions. Job Scout filters on descriptions.">
+          <input
+            type="checkbox"
+            aria-label="ZipRecruiter include details"
+            checked={options.includeDetails}
+            onChange={(event) => onOptionsChange({
+              ...options,
+              includeDetails: event.target.checked,
+            })}
+          />
+        </SettingRow>
+        <SettingRow label="Sort">
+          <select
+            aria-label="ZipRecruiter sort"
+            className="field-sm w-28 shrink-0"
+            value={options.sort}
+            onChange={(event) => onOptionsChange({ ...options, sort: event.target.value })}
+          >
+            {zipRecruiterSorts.map((sort) => (
+              <option key={sort} value={sort}>{sort}</option>
+            ))}
+          </select>
+        </SettingRow>
+      </SettingsGroup>
+
+      <SettingsGroup
+        title="Queries"
+        hint="Combined with every location below."
+        count={`${matrix.queries.length} queries`}
+      >
+        <div className="mt-2 max-w-md space-y-1.5">
+          {matrix.queries.map((query, index) => (
+            <div className="flex gap-2" key={index}>
+              <input
+                aria-label={`ZipRecruiter query ${index + 1}`}
+                className="field-sm min-w-0 flex-1"
+                value={query}
+                onChange={(event) => {
+                  const queries = matrix.queries.map((item, itemIndex) =>
+                    itemIndex === index ? event.target.value : item
+                  );
+                  onMatrixChange({ ...matrix, queries });
+                }}
+              />
+              <RemoveButton
+                label={`Remove ZipRecruiter query ${index + 1}`}
+                onClick={() => onMatrixChange({
+                  ...matrix,
+                  queries: matrix.queries.filter((_, itemIndex) => itemIndex !== index),
+                })}
+              />
+            </div>
+          ))}
+        </div>
+        <Button
+          size="sm"
+          variant="ghost"
+          className="mt-2"
+          onClick={() => onMatrixChange({ ...matrix, queries: [...matrix.queries, ""] })}
+        >
+          <Plus className="h-4 w-4" aria-hidden="true" />
+          Add ZipRecruiter query
+        </Button>
+      </SettingsGroup>
+
+      <SettingsGroup
+        title="Locations"
+        hint="Free-text city and state, or Remote. Radius, remote, and hybrid are stored per location. Add the same city twice when you want both onsite and remote searches."
+        count={`${matrix.locations.length} locations`}
+      >
+        {matrix.locations.length === 0 ? (
+          <p className="mt-2 text-sm text-muted-foreground">
+            No locations yet. Add a city and state to start.
+          </p>
+        ) : (
+          <table className="mt-2 max-w-2xl text-left text-sm">
+            <thead>
+              <tr className="text-xs font-medium text-muted-foreground">
+                <th className="py-1 pr-3 font-medium">Location</th>
+                <th className="px-2 py-1 font-medium">Radius</th>
+                <th className="px-2 py-1 text-center font-medium">Remote</th>
+                <th className="px-2 py-1 text-center font-medium">Hybrid</th>
+                <th className="sr-only">Action</th>
+              </tr>
+            </thead>
+            <tbody>
+              {matrix.locations.map((location, index) => (
+                <tr key={index}>
+                  <td className="py-1 pr-3">
+                    <input
+                      aria-label={`ZipRecruiter location ${index + 1}`}
+                      className="field-sm min-w-0 w-56"
+                      value={location.location}
+                      onChange={(event) => {
+                        const locations = matrix.locations.map((item, itemIndex) =>
+                          itemIndex === index ? { ...item, location: event.target.value } : item
+                        );
+                        onMatrixChange({ ...matrix, locations });
+                      }}
+                    />
+                  </td>
+                  <td className="px-2 py-1">
+                    <select
+                      aria-label={`ZipRecruiter location ${index + 1} radius`}
+                      className="field-sm w-20"
+                      value={location.radius}
+                      onChange={(event) => {
+                        const locations = matrix.locations.map((item, itemIndex) =>
+                          itemIndex === index ? { ...item, radius: event.target.value } : item
+                        );
+                        onMatrixChange({ ...matrix, locations });
+                      }}
+                    >
+                      {zipRecruiterRadii.map((radius) => (
+                        <option key={radius} value={radius}>{radius}</option>
+                      ))}
+                    </select>
+                  </td>
+                  <td className="px-2 py-1 text-center">
+                    <input
+                      type="checkbox"
+                      aria-label={`ZipRecruiter location ${index + 1} remote`}
+                      checked={location.includeRemote}
+                      onChange={(event) => {
+                        const locations = matrix.locations.map((item, itemIndex) =>
+                          itemIndex === index
+                            ? { ...item, includeRemote: event.target.checked }
+                            : item
+                        );
+                        onMatrixChange({ ...matrix, locations });
+                      }}
+                    />
+                  </td>
+                  <td className="px-2 py-1 text-center">
+                    <input
+                      type="checkbox"
+                      aria-label={`ZipRecruiter location ${index + 1} hybrid`}
+                      checked={location.includeHybrid}
+                      onChange={(event) => {
+                        const locations = matrix.locations.map((item, itemIndex) =>
+                          itemIndex === index
+                            ? { ...item, includeHybrid: event.target.checked }
+                            : item
+                        );
+                        onMatrixChange({ ...matrix, locations });
+                      }}
+                    />
+                  </td>
+                  <td className="py-1 pl-2">
+                    <RemoveButton
+                      label={`Remove ZipRecruiter location ${index + 1}`}
+                      onClick={() => onMatrixChange({
+                        ...matrix,
+                        locations: matrix.locations.filter((_, itemIndex) => itemIndex !== index),
+                      })}
+                    />
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        )}
+        <Button
+          size="sm"
+          variant="ghost"
+          className="mt-2"
+          onClick={() => onMatrixChange({
+            ...matrix,
+            locations: [
+              ...matrix.locations,
+              {
+                location: "",
+                radius: defaultZipRecruiterRadius,
+                includeRemote: false,
+                includeHybrid: false,
+              },
+            ],
+          })}
+        >
+          <Plus className="h-4 w-4" aria-hidden="true" />
+          Add ZipRecruiter location
+        </Button>
+      </SettingsGroup>
+    </>
+  );
+}
+
+function GlassdoorSearchEditor({
+  matrix,
+  options,
+  onMatrixChange,
+  onOptionsChange,
+}: {
+  matrix: GlassdoorMatrix;
+  options: GlassdoorProviderOptions;
+  onMatrixChange: (matrix: GlassdoorMatrix) => void;
+  onOptionsChange: (options: GlassdoorProviderOptions) => void;
+}) {
+  return (
+    <>
+      <SettingsGroup
+        title="Glassdoor run options"
+        hint="Shared actor filters for every query and location pair."
+      >
+        <SettingRow label="Posted within" hint="Days old for the actor search, from 1 to 30. Saved as the timespan code.">
+          <input
+            type="number"
+            min={1}
+            max={30}
+            aria-label="Glassdoor posted within"
+            className="field-sm w-24 shrink-0 tabular-nums"
+            value={options.daysOld}
+            onChange={(event) => onOptionsChange({ ...options, daysOld: Number(event.target.value) })}
+          />
+        </SettingRow>
+        <SettingRow label="Limit" hint="Maximum jobs to scrape per actor run.">
+          <input
+            type="number"
+            min={1}
+            max={1000}
+            aria-label="Glassdoor limit"
+            className="field-sm w-24 shrink-0 tabular-nums"
+            value={options.limit}
+            onChange={(event) => onOptionsChange({
+              ...options,
+              limit: Number(event.target.value),
+            })}
+          />
+        </SettingRow>
+        <SettingRow label="Sort">
+          <select
+            aria-label="Glassdoor sort"
+            className="field-sm w-36 shrink-0"
+            value={options.sortBy}
+            onChange={(event) => onOptionsChange({ ...options, sortBy: event.target.value })}
+          >
+            {glassdoorSorts.map((sortBy) => (
+              <option key={sortBy} value={sortBy}>{sortBy}</option>
+            ))}
+          </select>
+        </SettingRow>
+      </SettingsGroup>
+
+      <SettingsGroup
+        title="Queries"
+        hint="Combined with every location below. Glassdoor treats each keyword row as its own search."
+        count={`${matrix.queries.length} queries`}
+      >
+        <div className="mt-2 max-w-md space-y-1.5">
+          {matrix.queries.map((query, index) => (
+            <div className="flex gap-2" key={index}>
+              <input
+                aria-label={`Glassdoor query ${index + 1}`}
+                className="field-sm min-w-0 flex-1"
+                value={query}
+                onChange={(event) => {
+                  const queries = matrix.queries.map((item, itemIndex) =>
+                    itemIndex === index ? event.target.value : item
+                  );
+                  onMatrixChange({ ...matrix, queries });
+                }}
+              />
+              <RemoveButton
+                label={`Remove Glassdoor query ${index + 1}`}
+                onClick={() => onMatrixChange({
+                  ...matrix,
+                  queries: matrix.queries.filter((_, itemIndex) => itemIndex !== index),
+                })}
+              />
+            </div>
+          ))}
+        </div>
+        <Button
+          size="sm"
+          variant="ghost"
+          className="mt-2"
+          onClick={() => onMatrixChange({ ...matrix, queries: [...matrix.queries, ""] })}
+        >
+          <Plus className="h-4 w-4" aria-hidden="true" />
+          Add Glassdoor query
+        </Button>
+      </SettingsGroup>
+
+      <SettingsGroup
+        title="Locations"
+        hint="Use a city and state, or United States for a remote search. Remote searches send the actor remote filter. Radius 0 is exact location."
+        count={`${matrix.locations.length} locations`}
+      >
+        {matrix.locations.length === 0 ? (
+          <p className="mt-2 text-sm text-muted-foreground">
+            No locations yet. Add a city and state to start.
+          </p>
+        ) : (
+          <table className="mt-2 max-w-2xl text-left text-sm">
+            <thead>
+              <tr className="text-xs font-medium text-muted-foreground">
+                <th className="py-1 pr-3 font-medium">Location</th>
+                <th className="px-2 py-1 font-medium">Radius</th>
+                <th className="px-2 py-1 text-center font-medium">Remote</th>
+                <th className="sr-only">Action</th>
+              </tr>
+            </thead>
+            <tbody>
+              {matrix.locations.map((location, index) => (
+                <tr key={index}>
+                  <td className="py-1 pr-3">
+                    <input
+                      aria-label={`Glassdoor location ${index + 1}`}
+                      className="field-sm min-w-0 w-56"
+                      value={location.location}
+                      onChange={(event) => {
+                        const locations = matrix.locations.map((item, itemIndex) =>
+                          itemIndex === index ? { ...item, location: event.target.value } : item
+                        );
+                        onMatrixChange({ ...matrix, locations });
+                      }}
+                    />
+                  </td>
+                  <td className="px-2 py-1">
+                    <select
+                      aria-label={`Glassdoor location ${index + 1} radius`}
+                      className="field-sm w-20"
+                      value={location.radius}
+                      onChange={(event) => {
+                        const locations = matrix.locations.map((item, itemIndex) =>
+                          itemIndex === index ? { ...item, radius: event.target.value } : item
+                        );
+                        onMatrixChange({ ...matrix, locations });
+                      }}
+                    >
+                      {glassdoorRadii.map((radius) => (
+                        <option key={radius} value={radius}>{radius}</option>
+                      ))}
+                    </select>
+                  </td>
+                  <td className="px-2 py-1 text-center">
+                    <input
+                      type="checkbox"
+                      aria-label={`Glassdoor location ${index + 1} remote`}
+                      checked={location.includeRemote}
+                      onChange={(event) => {
+                        const locations = matrix.locations.map((item, itemIndex) =>
+                          itemIndex === index
+                            ? { ...item, includeRemote: event.target.checked }
+                            : item
+                        );
+                        onMatrixChange({ ...matrix, locations });
+                      }}
+                    />
+                  </td>
+                  <td className="py-1 pl-2">
+                    <RemoveButton
+                      label={`Remove Glassdoor location ${index + 1}`}
+                      onClick={() => onMatrixChange({
+                        ...matrix,
+                        locations: matrix.locations.filter((_, itemIndex) => itemIndex !== index),
+                      })}
+                    />
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        )}
+        <Button
+          size="sm"
+          variant="ghost"
+          className="mt-2"
+          onClick={() => onMatrixChange({
+            ...matrix,
+            locations: [
+              ...matrix.locations,
+              {
+                location: "",
+                radius: defaultGlassdoorRadius,
+                includeRemote: false,
+              },
+            ],
+          })}
+        >
+          <Plus className="h-4 w-4" aria-hidden="true" />
+          Add Glassdoor location
+        </Button>
+      </SettingsGroup>
+    </>
+  );
+}
+
 function StringListEditor({
   label,
   items,
@@ -1345,6 +1955,38 @@ function ProviderSection({
       global_searches: [],
     }));
   };
+  const patchZipRecruiterMatrix = (matrix: IndeedMatrix) => {
+    setDraft((current) => ({
+      ...current,
+      zipRecruiterMatrix: matrix,
+      search_queries: fromIndeedMatrix(matrix),
+      global_searches: [],
+    }));
+  };
+  const patchZipRecruiterOptions = (options: ZipRecruiterProviderOptions) => {
+    setDraft((current) => ({
+      ...current,
+      provider_options: options,
+      timespan_code: options.postedWithin,
+      global_searches: [],
+    }));
+  };
+  const patchGlassdoorMatrix = (matrix: GlassdoorMatrix) => {
+    setDraft((current) => ({
+      ...current,
+      glassdoorMatrix: matrix,
+      search_queries: fromGlassdoorMatrix(matrix),
+      global_searches: [],
+    }));
+  };
+  const patchGlassdoorOptions = (options: GlassdoorProviderOptions) => {
+    setDraft((current) => ({
+      ...current,
+      provider_options: options,
+      timespan_code: String(options.daysOld),
+      global_searches: [],
+    }));
+  };
   const patchFantastic = (queries: FantasticQuery[]) => {
     setDraft((current) => ({
       ...current,
@@ -1434,7 +2076,7 @@ function ProviderSection({
             onChange={(event) => patch({ scrape_interval_seconds: Number(event.target.value) })}
           />
         </SettingRow>
-        {source !== "INDEED" && source !== "FANTASTIC" && (
+        {source !== "INDEED" && source !== "ZIPRECRUITER" && source !== "GLASSDOOR" && source !== "FANTASTIC" && (
           <SettingRow label="Timespan code" hint="Provider code for posting age, such as r86400 for one day.">
             {source === "DICE" ? (
               <select
@@ -1457,8 +2099,13 @@ function ProviderSection({
             )}
           </SettingRow>
         )}
-        {source !== "INDEED" && source !== "FANTASTIC" && (
-          <SettingRow label="Pages to scrape" hint="Max result pages per search. Next start follows cards already returned; stops when a later page is shorter.">
+        {source !== "INDEED" && source !== "FANTASTIC" && source !== "GLASSDOOR" && (
+          <SettingRow
+            label="Pages to scrape"
+            hint={source === "ZIPRECRUITER"
+              ? "Max result pages per actor run."
+              : "Max result pages per search. Next start follows cards already returned; stops when a later page is shorter."}
+          >
             <input
               type="number"
               min={1}
@@ -1492,6 +2139,20 @@ function ProviderSection({
           options={toIndeedOptions(draft.provider_options)}
           onMatrixChange={patchIndeedMatrix}
           onOptionsChange={patchIndeedOptions}
+        />
+      ) : source === "ZIPRECRUITER" && draft.zipRecruiterMatrix ? (
+        <ZipRecruiterSearchEditor
+          matrix={draft.zipRecruiterMatrix}
+          options={toZipRecruiterOptions(draft.provider_options)}
+          onMatrixChange={patchZipRecruiterMatrix}
+          onOptionsChange={patchZipRecruiterOptions}
+        />
+      ) : source === "GLASSDOOR" && draft.glassdoorMatrix ? (
+        <GlassdoorSearchEditor
+          matrix={draft.glassdoorMatrix}
+          options={toGlassdoorOptions(draft.provider_options)}
+          onMatrixChange={patchGlassdoorMatrix}
+          onOptionsChange={patchGlassdoorOptions}
         />
       ) : source === "FANTASTIC" && draft.fantasticQueries ? (
         <FantasticSearchEditor queries={draft.fantasticQueries} onChange={patchFantastic} />
@@ -1565,7 +2226,7 @@ function ProviderSection({
         </SettingsGroup>
       )}
 
-      {source !== "DICE" && source !== "INDEED" && source !== "FANTASTIC" && (
+      {source !== "DICE" && source !== "INDEED" && source !== "ZIPRECRUITER" && source !== "GLASSDOOR" && source !== "FANTASTIC" && (
         <GlobalSearchesEditor
           source={source}
           searches={draft.global_searches}

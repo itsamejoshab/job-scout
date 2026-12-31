@@ -156,6 +156,82 @@ const dashboardStats = {
         reason: "token_missing" as const,
       },
     },
+    {
+      job_source: "ZIPRECRUITER",
+      implemented: true,
+      configured: false,
+      configuration_message:
+        "Create an Apify account and set APIFY_API_TOKEN in job-scout/.env to enable this provider.",
+      enabled: false,
+      scrape_interval_seconds: 43200,
+      last_scraped_at: null,
+      next_eligible_at: null,
+      status: "setup_required",
+      total_jobs: 0,
+      by_state: {
+        pending: 0,
+        rejected: 0,
+        needs_detail: 0,
+        ready: 0,
+        applied: 0,
+        dismissed: 0,
+      },
+      by_reject_reason: {
+        duplicate: 0,
+        title_company: 0,
+        description: 0,
+        detail_failed: 0,
+        unsupported_source: 0,
+        remote_lie: 0,
+      },
+      apify_budget: {
+        period_start: "2026-09-21T00:00:00Z",
+        period_end: "2026-10-21T00:00:00Z",
+        limit_usd: 1,
+        used_usd: null,
+        remaining_usd: null,
+        blocked: true,
+        reason: "token_missing" as const,
+      },
+    },
+    {
+      job_source: "GLASSDOOR",
+      implemented: true,
+      configured: false,
+      configuration_message:
+        "Create an Apify account and set APIFY_API_TOKEN in job-scout/.env to enable this provider.",
+      enabled: false,
+      scrape_interval_seconds: 43200,
+      last_scraped_at: null,
+      next_eligible_at: null,
+      status: "setup_required",
+      total_jobs: 0,
+      by_state: {
+        pending: 0,
+        rejected: 0,
+        needs_detail: 0,
+        ready: 0,
+        applied: 0,
+        dismissed: 0,
+      },
+      by_reject_reason: {
+        duplicate: 0,
+        title_company: 0,
+        description: 0,
+        detail_failed: 0,
+        unsupported_source: 0,
+        remote_lie: 0,
+      },
+      apify_budget: {
+        period_start: "2026-09-21T00:00:00Z",
+        period_end: "2026-10-21T00:00:00Z",
+        limit_usd: 1,
+        used_usd: null,
+        remaining_usd: null,
+        blocked: true,
+        reason: "token_missing" as const,
+      },
+    },
   ],
   daily: [
     { day: "2026-09-17", total: 2, notified: 1, applied: 0, pending: 1, skipped: 1 },
@@ -200,7 +276,7 @@ const filterSeed = {
   updated_at: "2026-09-18T20:00:00Z",
 };
 
-const providerSeed: Record<"LINKEDIN" | "INDEED" | "DICE" | "FANTASTIC", ProviderSettings> = {
+const providerSeed: Record<"LINKEDIN" | "INDEED" | "DICE" | "FANTASTIC" | "ZIPRECRUITER" | "GLASSDOOR", ProviderSettings> = {
   LINKEDIN: {
     id: 1,
     job_source: "LINKEDIN",
@@ -300,6 +376,88 @@ const providerSeed: Record<"LINKEDIN" | "INDEED" | "DICE" | "FANTASTIC", Provide
           limit: 200,
         },
       ],
+    },
+    last_scraped_at: null,
+    next_eligible_at: null,
+    created_at: "2026-09-18T20:00:00Z",
+    updated_at: "2026-09-18T20:00:00Z",
+  },
+  ZIPRECRUITER: {
+    id: 5,
+    job_source: "ZIPRECRUITER",
+    search_queries: [
+      {
+        keywords: "Desktop or Endpoint or Application Support",
+        location: "Port Orange, FL",
+        include_remote: "false",
+        include_hybrid: "false",
+        radius: "25",
+      } as ProviderSettings["search_queries"][number],
+      {
+        keywords: "Desktop or Endpoint or Application Support",
+        location: "Remote",
+        include_remote: "true",
+        include_hybrid: "false",
+        radius: "25",
+      } as ProviderSettings["search_queries"][number],
+    ],
+    global_searches: [],
+    timespan_code: "today",
+    pages_to_scrape: 3,
+    rounds: 1,
+    enabled: true,
+    scrape_interval_seconds: 43200,
+    provider_options: {
+      jobType: "full_time",
+      postedWithin: "today",
+      maxItems: 50,
+      includeDetails: true,
+      sort: "date",
+    },
+    last_scraped_at: null,
+    next_eligible_at: null,
+    created_at: "2026-09-18T20:00:00Z",
+    updated_at: "2026-09-18T20:00:00Z",
+  },
+  GLASSDOOR: {
+    id: 6,
+    job_source: "GLASSDOOR",
+    search_queries: [
+      {
+        keywords: "Desktop Support",
+        location: "Port Orange, FL",
+        include_remote: "false",
+        radius: "25",
+      } as ProviderSettings["search_queries"][number],
+      {
+        keywords: "Application Support",
+        location: "Port Orange, FL",
+        include_remote: "false",
+        radius: "25",
+      } as ProviderSettings["search_queries"][number],
+      {
+        keywords: "Desktop Support",
+        location: "United States",
+        include_remote: "true",
+        radius: "25",
+      } as ProviderSettings["search_queries"][number],
+      {
+        keywords: "Application Support",
+        location: "United States",
+        include_remote: "true",
+        radius: "25",
+      } as ProviderSettings["search_queries"][number],
+    ],
+    global_searches: [],
+    timespan_code: "1",
+    pages_to_scrape: 1,
+    rounds: 1,
+    enabled: true,
+    scrape_interval_seconds: 43200,
+    provider_options: {
+      daysOld: 1,
+      limit: 25,
+      sortBy: "date_desc",
     },
     last_scraped_at: null,
     next_eligible_at: null,
@@ -505,7 +663,7 @@ function renderPath(path: string, options: RenderOptions = {}) {
         headers: { "Content-Type": "application/json" },
       });
     }
-    const providerMatch = url.match(/^\/api\/v0\/scraper-settings\/(LINKEDIN|INDEED|DICE|FANTASTIC)(\/reset)?$/);
+    const providerMatch = url.match(/^\/api\/v0\/scraper-settings\/(LINKEDIN|INDEED|DICE|FANTASTIC|ZIPRECRUITER|GLASSDOOR)(\/reset)?$/);
     if (providerMatch && method === "PUT") {
       const source = providerMatch[1] as keyof typeof currentProviders;
       const payload = JSON.parse(String(init?.body ?? "{}"));
@@ -533,6 +691,7 @@ function renderPath(path: string, options: RenderOptions = {}) {
                     : "false",
               }
             : {}),
+          ...(query.radius !== undefined ? { radius: String(query.radius) } : {}),
         })),
         global_searches: (payload.global_searches as string[]).map((item) => item.trim()),
         ...(payload.provider_options !== undefined
@@ -677,7 +836,7 @@ afterEach(() => {
 
 async function expandProvider(
   user: ReturnType<typeof userEvent.setup>,
-  source: "LINKEDIN" | "INDEED" | "DICE" | "FANTASTIC",
+  source: "LINKEDIN" | "INDEED" | "DICE" | "FANTASTIC" | "ZIPRECRUITER" | "GLASSDOOR",
 ) {
   const toggle = await screen.findByRole("button", { name: `${source} provider` });
   if (toggle.getAttribute("aria-expanded") !== "true") {
@@ -738,8 +897,10 @@ describe("operator shell", () => {
     expect(screen.getByText("INDEED")).toBeInTheDocument();
     expect(screen.getByText("DICE")).toBeInTheDocument();
     expect(screen.getByText("FANTASTIC")).toBeInTheDocument();
+    expect(screen.getByText("ZIPRECRUITER")).toBeInTheDocument();
+    expect(screen.getByText("GLASSDOOR")).toBeInTheDocument();
     expect(screen.getByText("Status: on cooldown")).toBeInTheDocument();
-    expect(screen.getAllByText("Status: setup required")).toHaveLength(3);
+    expect(screen.getAllByText("Status: setup required")).toHaveLength(5);
     const linkedInCard = screen.getByText("LINKEDIN").closest("article");
     expect(linkedInCard).not.toBeNull();
     expect(linkedInCard).toHaveTextContent("Pending");
@@ -921,6 +1082,8 @@ describe("operator shell", () => {
     expect(screen.getByLabelText("Job source")).toHaveValue("");
     expect(screen.getByRole("option", { name: "Dice" })).toHaveValue("DICE");
     expect(screen.getByRole("option", { name: "Fantastic" })).toHaveValue("FANTASTIC");
+    expect(screen.getByRole("option", { name: "ZipRecruiter" })).toHaveValue("ZIPRECRUITER");
+    expect(screen.getByRole("option", { name: "Glassdoor" })).toHaveValue("GLASSDOOR");
     expect(screen.queryByLabelText("Created from")).not.toBeInTheDocument();
 
     const titleLink = screen.getByRole("link", { name: /platform engineer/i });
@@ -1180,25 +1343,31 @@ describe("operator shell", () => {
     expect(screen.getByRole("heading", { name: "INDEED provider" })).toBeInTheDocument();
     expect(screen.getByRole("heading", { name: "DICE provider" })).toBeInTheDocument();
     expect(screen.getByRole("heading", { name: "FANTASTIC provider" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "ZIPRECRUITER provider" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "GLASSDOOR provider" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "LINKEDIN provider" })).toHaveAttribute(
       "aria-expanded",
       "false",
     );
     expect(screen.queryByRole("checkbox", { name: "Enable INDEED" })).not.toBeInTheDocument();
     expect(screen.queryByText("Not implemented")).not.toBeInTheDocument();
-    expect(screen.getAllByText(/setup required/i)).toHaveLength(3);
+    expect(screen.getAllByText(/setup required/i)).toHaveLength(5);
     expect(screen.getByRole("button", { name: "Save LINKEDIN settings" })).toBeDisabled();
 
     await expandProvider(user, "LINKEDIN");
     await expandProvider(user, "INDEED");
     await expandProvider(user, "DICE");
     await expandProvider(user, "FANTASTIC");
+    await expandProvider(user, "ZIPRECRUITER");
+    await expandProvider(user, "GLASSDOOR");
     expect(screen.getByRole("checkbox", { name: "Enable INDEED" })).toBeDisabled();
     expect(screen.getByRole("checkbox", { name: "Enable DICE" })).toBeDisabled();
     expect(screen.getByRole("checkbox", { name: "Enable FANTASTIC" })).toBeDisabled();
+    expect(screen.getByRole("checkbox", { name: "Enable ZIPRECRUITER" })).toBeDisabled();
+    expect(screen.getByRole("checkbox", { name: "Enable GLASSDOOR" })).toBeDisabled();
     expect(screen.getAllByText(/set APIFY_API_TOKEN/).length).toBeGreaterThanOrEqual(1);
     expect(screen.getByText(/^Last scraped: (?!never)/)).toBeInTheDocument();
-    expect(screen.getAllByText("Next eligible: never")).toHaveLength(4);
+    expect(screen.getAllByText("Next eligible: never")).toHaveLength(6);
   });
 
   it("edits Indeed queries, locations, run options, and hides globals", async () => {
@@ -1571,6 +1740,161 @@ describe("operator shell", () => {
     expect(payload.search_queries).toEqual([
       { keywords: "Desktop Support, Application Support, Endpoint Support", location: "United States" },
       { keywords: "Desktop Support, Application Support", location: "Canada" },
+    ]);
+  });
+
+  it("edits ZipRecruiter queries, locations, run options, and hides globals", async () => {
+    const user = userEvent.setup();
+    renderPath("/settings");
+    await expandProvider(user, "ZIPRECRUITER");
+
+    const save = await screen.findByRole("button", { name: "Save ZIPRECRUITER settings" });
+    expect(save).toBeDisabled();
+    expect(screen.getByRole("checkbox", { name: "Enable ZIPRECRUITER" })).toBeDisabled();
+    expect(screen.getByLabelText("ZipRecruiter query 1")).toHaveValue(
+      "Desktop or Endpoint or Application Support",
+    );
+    expect(screen.getByLabelText("ZipRecruiter location 1")).toHaveValue("Port Orange, FL");
+    expect(screen.getByLabelText("ZipRecruiter location 1 radius")).toHaveValue("25");
+    expect(screen.getByLabelText("ZipRecruiter location 1 remote")).not.toBeChecked();
+    expect(screen.getByLabelText("ZipRecruiter location 1 hybrid")).not.toBeChecked();
+    expect(screen.getByLabelText("ZipRecruiter location 2")).toHaveValue("Remote");
+    expect(screen.getByLabelText("ZipRecruiter location 2 remote")).toBeChecked();
+    expect(screen.getByLabelText("ZipRecruiter job type")).toHaveValue("full_time");
+    expect(screen.getByLabelText("ZipRecruiter posted within")).toHaveValue("today");
+    expect(screen.getByLabelText("ZipRecruiter max items")).toHaveValue(50);
+    expect(screen.getByLabelText("ZipRecruiter include details")).toBeChecked();
+    expect(screen.getByLabelText("ZipRecruiter sort")).toHaveValue("date");
+    expect(screen.getByLabelText("ZIPRECRUITER pages to scrape")).toHaveValue(3);
+    expect(screen.queryByLabelText("ZIPRECRUITER timespan code")).not.toBeInTheDocument();
+    expect(screen.queryByLabelText("ZIPRECRUITER global search 1")).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Add ZIPRECRUITER global search" })).not.toBeInTheDocument();
+
+    await user.selectOptions(screen.getByLabelText("ZipRecruiter job type"), "contract");
+    await user.selectOptions(screen.getByLabelText("ZipRecruiter posted within"), "week");
+    await user.selectOptions(screen.getByLabelText("ZipRecruiter location 1 radius"), "50");
+    await user.click(screen.getByLabelText("ZipRecruiter location 1 hybrid"));
+    expect(save).toBeEnabled();
+
+    await user.click(save);
+    await waitFor(() => {
+      expect(fetch).toHaveBeenCalledWith(
+        "/api/v0/scraper-settings/ZIPRECRUITER",
+        expect.objectContaining({ method: "PUT" }),
+      );
+      expect(save).toBeDisabled();
+    });
+    const putCall = (fetch as unknown as { mock: { calls: unknown[][] } }).mock.calls.find(
+      ([input, init]) =>
+        String(input) === "/api/v0/scraper-settings/ZIPRECRUITER" &&
+        (init as RequestInit | undefined)?.method === "PUT",
+    );
+    const payload = JSON.parse(String((putCall?.[1] as RequestInit | undefined)?.body));
+    expect(payload.enabled).toBe(true);
+    expect(payload.timespan_code).toBe("week");
+    expect(payload.pages_to_scrape).toBe(3);
+    expect(payload.global_searches).toEqual([]);
+    expect(payload.provider_options).toEqual({
+      jobType: "contract",
+      postedWithin: "week",
+      maxItems: 50,
+      includeDetails: true,
+      sort: "date",
+    });
+    expect(payload.search_queries).toEqual([
+      {
+        keywords: "Desktop or Endpoint or Application Support",
+        location: "Port Orange, FL",
+        radius: "50",
+        include_remote: false,
+        include_hybrid: true,
+      },
+      {
+        keywords: "Desktop or Endpoint or Application Support",
+        location: "Remote",
+        radius: "25",
+        include_remote: true,
+        include_hybrid: false,
+      },
+    ]);
+  });
+
+  it("edits Glassdoor queries, locations, run options, and hides globals", async () => {
+    const user = userEvent.setup();
+    renderPath("/settings");
+    await expandProvider(user, "GLASSDOOR");
+
+    const save = await screen.findByRole("button", { name: "Save GLASSDOOR settings" });
+    expect(save).toBeDisabled();
+    expect(screen.getByRole("checkbox", { name: "Enable GLASSDOOR" })).toBeDisabled();
+    expect(screen.getByLabelText("Glassdoor query 1")).toHaveValue("Desktop Support");
+    expect(screen.getByLabelText("Glassdoor query 2")).toHaveValue("Application Support");
+    expect(screen.getByLabelText("Glassdoor location 1")).toHaveValue("Port Orange, FL");
+    expect(screen.getByLabelText("Glassdoor location 1 radius")).toHaveValue("25");
+    expect(screen.getByLabelText("Glassdoor location 1 remote")).not.toBeChecked();
+    expect(screen.getByLabelText("Glassdoor location 2")).toHaveValue("United States");
+    expect(screen.getByLabelText("Glassdoor location 2 remote")).toBeChecked();
+    expect(screen.getByLabelText("Glassdoor posted within")).toHaveValue(1);
+    expect(screen.getByLabelText("Glassdoor limit")).toHaveValue(25);
+    expect(screen.getByLabelText("Glassdoor sort")).toHaveValue("date_desc");
+    expect(screen.queryByLabelText("GLASSDOOR pages to scrape")).not.toBeInTheDocument();
+    expect(screen.queryByLabelText("GLASSDOOR timespan code")).not.toBeInTheDocument();
+    expect(screen.queryByLabelText("GLASSDOOR global search 1")).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Add GLASSDOOR global search" })).not.toBeInTheDocument();
+
+    fireEvent.change(screen.getByLabelText("Glassdoor posted within"), { target: { value: "3" } });
+    await user.selectOptions(screen.getByLabelText("Glassdoor location 1 radius"), "50");
+    await user.click(screen.getByLabelText("Glassdoor location 1 remote"));
+    expect(save).toBeEnabled();
+
+    await user.click(save);
+    await waitFor(() => {
+      expect(fetch).toHaveBeenCalledWith(
+        "/api/v0/scraper-settings/GLASSDOOR",
+        expect.objectContaining({ method: "PUT" }),
+      );
+      expect(save).toBeDisabled();
+    });
+    const putCall = (fetch as unknown as { mock: { calls: unknown[][] } }).mock.calls.find(
+      ([input, init]) =>
+        String(input) === "/api/v0/scraper-settings/GLASSDOOR" &&
+        (init as RequestInit | undefined)?.method === "PUT",
+    );
+    const payload = JSON.parse(String((putCall?.[1] as RequestInit | undefined)?.body));
+    expect(payload.enabled).toBe(true);
+    expect(payload.timespan_code).toBe("3");
+    expect(payload.pages_to_scrape).toBe(1);
+    expect(payload.global_searches).toEqual([]);
+    expect(payload.provider_options).toEqual({
+      daysOld: 3,
+      limit: 25,
+      sortBy: "date_desc",
+    });
+    expect(payload.search_queries).toEqual([
+      {
+        keywords: "Desktop Support",
+        location: "Port Orange, FL",
+        radius: "50",
+        include_remote: true,
+      },
+      {
+        keywords: "Desktop Support",
+        location: "United States",
+        radius: "25",
+        include_remote: true,
+      },
+      {
+        keywords: "Application Support",
+        location: "Port Orange, FL",
+        radius: "50",
+        include_remote: true,
+      },
+      {
+        keywords: "Application Support",
+        location: "United States",
+        radius: "25",
+        include_remote: true,
+      },
     ]);
   });
 

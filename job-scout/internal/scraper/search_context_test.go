@@ -49,6 +49,33 @@ func TestQuerySearchContext_FantasticRecordsTitleLocationAndWork(t *testing.T) {
 	}
 }
 
+func TestQuerySearchContext_ZipRecruiterRecordsWorkplaceAndRadius(t *testing.T) {
+	got := querySearchContext(db.SourceZipRecruiter, map[string]string{
+		"keywords":       "Desktop Support",
+		"location":       "Port Orange, FL",
+		"include_remote": "false",
+		"include_hybrid": "false",
+		"radius":         "25",
+	})
+	want := `query keywords="Desktop Support" location="Port Orange, FL" include_remote="false" include_hybrid="false" radius="25"`
+	if got != want {
+		t.Errorf("querySearchContext() = %q, want %q", got, want)
+	}
+}
+
+func TestQuerySearchContext_GlassdoorRecordsRemoteAndRadius(t *testing.T) {
+	got := querySearchContext(db.SourceGlassdoor, map[string]string{
+		"keywords":       "Desktop Support",
+		"location":       "Port Orange, FL",
+		"include_remote": "false",
+		"radius":         "25",
+	})
+	want := `query keywords="Desktop Support" location="Port Orange, FL" include_remote="false" radius="25"`
+	if got != want {
+		t.Errorf("querySearchContext() = %q, want %q", got, want)
+	}
+}
+
 func TestGlobalSearchContext_IdentifiesConfiguredSearch(t *testing.T) {
 	got := globalSearchContext("Remote IT Help Desk near Port Orange FL")
 	want := `global keywords="Remote IT Help Desk near Port Orange FL"`

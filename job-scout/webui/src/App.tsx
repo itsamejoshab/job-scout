@@ -911,6 +911,8 @@ function JobsPage() {
             <option value="INDEED">Indeed</option>
             <option value="DICE">Dice</option>
             <option value="FANTASTIC">Fantastic</option>
+            <option value="ZIPRECRUITER">ZipRecruiter</option>
+            <option value="GLASSDOOR">Glassdoor</option>
           </select>
         </label>
         <label className="text-sm font-medium">
