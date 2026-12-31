@@ -10,7 +10,7 @@ The user gets a dashboard for monitoring, stats, and reviewing jobs
 - LLM filtering step (not everything can be simple rules, though simple rules are *fast*)
 - More providers!
 
-**Start here:** [QUICKSTART.md](QUICKSTART.md) — clone the repo, set `.env`, and start the stack on Windows, macOS, or a Raspberry Pi.
+**Start here:** [QUICKSTART.md](QUICKSTART.md) — clone the repo, set `.env`, and start the stack on Windows, macOS, a Raspberry Pi, or a Synology NAS.
 
 ---
 
@@ -48,6 +48,7 @@ All other code uses the standard library (`net/http`, `database/sql`, `encoding/
 ├── data/                       # local Postgres data (gitignored)
 ├── config/                     # Temporal dynamic config
 ├── docker-compose.yml          # postgres, temporal, temporal-ui, api, worker
+├── docker-compose.synology.yml # Synology Container Manager stack with secret placeholders
 ├── Makefile
 ├── QUICKSTART.md
 └── job-scout/                  # Go module
