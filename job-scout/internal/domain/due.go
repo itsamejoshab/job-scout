@@ -20,6 +20,9 @@ func IsDue(p ProviderCadence, now time.Time, force bool) bool {
 		return false
 	}
 	if force {
+		if p.Source == "LINKEDIN" && p.NextEligibleAt != nil && now.Before(*p.NextEligibleAt) {
+			return false
+		}
 		return true
 	}
 	interval := time.Duration(p.ScrapeIntervalSeconds) * time.Second

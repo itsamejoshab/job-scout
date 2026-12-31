@@ -2,6 +2,7 @@ package scraper
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"io"
 	"log/slog"
@@ -23,12 +24,34 @@ var linkedInPagePause = 5 * time.Second
 
 // LinkedIn guest search 429s after enough paging; retry the same GET in-place
 // instead of failing the whole scrape. Temporal does not retry the activity.
+// Search waits are long so a hard rate limit can clear; detail waits stay short
+// because the detail activity timeout is 3 minutes.
 var (
-	linkedInRetryAttempts  = 5
-	linkedInRetryInitial   = 4 * time.Second
-	linkedInRetryMaxWait   = 60 * time.Second
-	linkedInRetryHeartbeat = 30 * time.Second
+	linkedInRetryAttempts      = 5
+	linkedInSearchRetryInitial = 2 * time.Minute
+	linkedInSearchRetryMaxWait = 16 * time.Minute
+	linkedInDetailRetryInitial = 4 * time.Second
+	linkedInDetailRetryMaxWait = 60 * time.Second
+	linkedInRetryHeartbeat     = 30 * time.Second
 )
+
+type linkedInStatusError struct {
+	prefix string
+	status int
+}
+
+func (e linkedInStatusError) Error() string {
+	return fmt.Sprintf("%s returned status %d", e.prefix, e.status)
+}
+
+// IsLinkedInRateLimited reports whether err is an exhausted LinkedIn 429 or 503.
+func IsLinkedInRateLimited(err error) bool {
+	var statusErr linkedInStatusError
+	if !errors.As(err, &statusErr) {
+		return false
+	}
+	return linkedInRetryable(statusErr.status)
+}
 
 // linkedInWorkTypeOrder is the natural-language order for work-type phrases.
 // LinkedIn ignores f_WT URL filters; selected types are prepended to keywords.
@@ -243,7 +266,7 @@ func (s *LinkedInScraper) ScrapeJobs(ctx context.Context, query map[string]strin
 }
 
 func (s *LinkedInScraper) scrapePage(ctx context.Context, pageURL string) ([]JobData, int, error) {
-	resp, err := s.doGet(ctx, pageURL, "linkedin")
+	resp, err := s.doGet(ctx, pageURL, "linkedin", linkedInSearchRetryInitial, linkedInSearchRetryMaxWait)
 	if err != nil {
 		return nil, 0, err
 	}
@@ -317,7 +340,7 @@ func ParseJobDescription(doc *html.Node) string {
 
 // FetchJobDescription GETs job detail HTML and returns parsed text.
 func (s *LinkedInScraper) FetchJobDescription(ctx context.Context, jobURL string) (string, error) {
-	resp, err := s.doGet(ctx, jobURL, "linkedin detail")
+	resp, err := s.doGet(ctx, jobURL, "linkedin detail", linkedInDetailRetryInitial, linkedInDetailRetryMaxWait)
 	if err != nil {
 		return "", err
 	}
@@ -330,12 +353,12 @@ func (s *LinkedInScraper) FetchJobDescription(ctx context.Context, jobURL string
 	return ParseJobDescription(doc), nil
 }
 
-func (s *LinkedInScraper) doGet(ctx context.Context, rawURL, errPrefix string) (*http.Response, error) {
+func (s *LinkedInScraper) doGet(ctx context.Context, rawURL, errPrefix string, retryInitial, retryMaxWait time.Duration) (*http.Response, error) {
 	attempts := linkedInRetryAttempts
 	if attempts < 1 {
 		attempts = 1
 	}
-	backoff := linkedInRetryInitial
+	backoff := retryInitial
 	for attempt := 1; attempt <= attempts; attempt++ {
 		req, err := http.NewRequestWithContext(ctx, http.MethodGet, rawURL, nil)
 		if err != nil {
@@ -356,11 +379,12 @@ func (s *LinkedInScraper) doGet(ctx context.Context, rawURL, errPrefix string) (
 		_, _ = io.Copy(io.Discard, resp.Body)
 		_ = resp.Body.Close()
 
+		statusErr := linkedInStatusError{prefix: errPrefix, status: status}
 		if !linkedInRetryable(status) || attempt == attempts {
-			return nil, fmt.Errorf("%s returned status %d", errPrefix, status)
+			return nil, statusErr
 		}
 
-		wait := linkedInRetryWait(header, backoff)
+		wait := linkedInRetryWait(header, backoff, retryMaxWait)
 		slog.Warn("linkedin rate limited, retrying",
 			"status", status,
 			"attempt", attempt,
@@ -372,23 +396,23 @@ func (s *LinkedInScraper) doGet(ctx context.Context, rawURL, errPrefix string) (
 			Source:  string(db.SourceLinkedIn),
 			Message: fmt.Sprintf("linkedin %d, retry %d/%d in %s", status, attempt, attempts, wait),
 		}); err != nil {
-			return nil, err
+			return nil, statusErr
 		}
 		if backoff > 0 {
 			backoff *= 2
-			if linkedInRetryMaxWait > 0 && backoff > linkedInRetryMaxWait {
-				backoff = linkedInRetryMaxWait
+			if retryMaxWait > 0 && backoff > retryMaxWait {
+				backoff = retryMaxWait
 			}
 		}
 	}
-	return nil, fmt.Errorf("%s returned status 429", errPrefix)
+	return nil, linkedInStatusError{prefix: errPrefix, status: http.StatusTooManyRequests}
 }
 
 func linkedInRetryable(status int) bool {
 	return status == http.StatusTooManyRequests || status == http.StatusServiceUnavailable
 }
 
-func linkedInRetryWait(header http.Header, backoff time.Duration) time.Duration {
+func linkedInRetryWait(header http.Header, backoff, maxWait time.Duration) time.Duration {
 	wait := backoff
 	raw := strings.TrimSpace(header.Get("Retry-After"))
 	if raw != "" {
@@ -400,8 +424,8 @@ func linkedInRetryWait(header http.Header, backoff time.Duration) time.Duration 
 			}
 		}
 	}
-	if linkedInRetryMaxWait > 0 && wait > linkedInRetryMaxWait {
-		wait = linkedInRetryMaxWait
+	if maxWait > 0 && wait > maxWait {
+		wait = maxWait
 	}
 	if wait < 0 {
 		return 0

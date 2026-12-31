@@ -45,6 +45,7 @@ type Service struct {
 	HTTPClient       *http.Client
 	HTTPTimeout      time.Duration
 	ErrorBackoff     time.Duration
+	RateLimitBackoff time.Duration
 	ApifyToken       string
 	ApifyBudgetCents int
 	ApifyBaseURL     string
@@ -60,6 +61,7 @@ func NewServiceWithConfig(database *sql.DB, cfg config.Config) *Service {
 	s := NewService(database)
 	s.HTTPTimeout = time.Duration(cfg.HTTPTimeoutSeconds) * time.Second
 	s.ErrorBackoff = time.Duration(cfg.ScrapeErrorBackoffSeconds) * time.Second
+	s.RateLimitBackoff = time.Duration(cfg.LinkedInRateLimitBackoffSeconds) * time.Second
 	s.ApifyToken = cfg.ApifyAPIToken
 	s.ApifyBudgetCents = cfg.ApifyMonthlyBudgetCents
 	return s
@@ -77,6 +79,22 @@ func (s *Service) backoff() time.Duration {
 		return s.ErrorBackoff
 	}
 	return 300 * time.Second
+}
+
+// LinkedInRateLimitBackoff is how long LinkedIn stays ineligible after exhausted 429s.
+func (s *Service) LinkedInRateLimitBackoff() time.Duration {
+	if s.RateLimitBackoff > 0 {
+		return s.RateLimitBackoff
+	}
+	return 6 * time.Hour
+}
+
+func persistCtx(ctx context.Context) (context.Context, context.CancelFunc) {
+	return context.WithTimeout(context.WithoutCancel(ctx), 15*time.Second)
+}
+
+func linkedInCoolingDown(next *time.Time, now time.Time) bool {
+	return next != nil && now.Before(*next)
 }
 
 func (s *Service) now() time.Time {
@@ -250,6 +268,10 @@ func (s *Service) scrapeSource(ctx context.Context, source db.JobSource) (Result
 	if scraperSettings == nil {
 		return errResult(source, fmt.Errorf("no scraper settings found in database for job source: %s", source)), nil
 	}
+	if source == db.SourceLinkedIn && linkedInCoolingDown(scraperSettings.NextEligibleAt, s.now()) {
+		slog.Info("linkedin scrape skipped, rate limit cooldown", "until", scraperSettings.NextEligibleAt)
+		return Result{Status: "skipped", JobSource: string(source), Error: "linkedin rate limit cooldown"}, nil
+	}
 
 	conn, err := s.db.Conn(ctx)
 	if err != nil {
@@ -335,6 +357,9 @@ queryLoop:
 				if err != nil {
 					slog.Error("scraping global search failed", "round", round+1, "keywords", keywords, "err", err)
 					scrapeErr = err
+					if IsLinkedInRateLimited(err) {
+						break queryLoop
+					}
 				}
 				if err := sleep(ctx, sleepBetween); err != nil {
 					return s.finishScrape(ctx, source, all, err, skipped)
@@ -385,7 +410,7 @@ queryLoop:
 			if err != nil {
 				slog.Error("scraping query failed", "round", round+1, "query", query, "err", err)
 				scrapeErr = err
-				if isApifySource(source) {
+				if isApifySource(source) || IsLinkedInRateLimited(err) {
 					break queryLoop
 				}
 			}
@@ -464,7 +489,9 @@ func (s *Service) finishScrape(ctx context.Context, source db.JobSource, all []J
 		JobsCollected: len(all),
 		Message:       "persisting scraped jobs",
 	})
-	saved, err := s.saveJobs(ctx, all)
+	writeCtx, cancel := persistCtx(ctx)
+	defer cancel()
+	saved, err := s.saveJobs(writeCtx, all)
 	if err != nil {
 		return errResult(source, err), nil
 	}
@@ -485,6 +512,9 @@ func (s *Service) finishScrape(ctx context.Context, source db.JobSource, all []J
 		}
 		if !IsApifyTokenMissing(scrapeErr) {
 			next := now.Add(s.backoff())
+			if source == db.SourceLinkedIn && IsLinkedInRateLimited(scrapeErr) {
+				next = now.Add(s.LinkedInRateLimitBackoff())
+			}
 			if IsApifyBudgetBlocked(scrapeErr) {
 				var blocked budgetBlockedError
 				if errors.As(scrapeErr, &blocked) && !blocked.periodEnd.IsZero() {
@@ -493,7 +523,7 @@ func (s *Service) finishScrape(ctx context.Context, source db.JobSource, all []J
 					_, next = ApifyBudgetPeriod(now)
 				}
 			}
-			if markErr := db.MarkScrapeFailure(ctx, s.db, source, next); markErr != nil {
+			if markErr := db.MarkScrapeFailure(writeCtx, s.db, source, next); markErr != nil {
 				slog.Error("mark scrape failure failed", "err", markErr)
 			}
 		}
@@ -505,7 +535,7 @@ func (s *Service) finishScrape(ctx context.Context, source db.JobSource, all []J
 		return res, nil
 	}
 
-	if err := db.MarkScrapeSuccess(ctx, s.db, source, now); err != nil {
+	if err := db.MarkScrapeSuccess(writeCtx, s.db, source, now); err != nil {
 		return errResult(source, err), nil
 	}
 

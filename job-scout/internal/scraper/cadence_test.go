@@ -22,13 +22,16 @@ import (
 )
 
 func TestNewServiceWithConfig_CopiesTimeoutAndBackoff(t *testing.T) {
-	cfg := config.Config{HTTPTimeoutSeconds: 12, ScrapeErrorBackoffSeconds: 99}
+	cfg := config.Config{HTTPTimeoutSeconds: 12, ScrapeErrorBackoffSeconds: 99, LinkedInRateLimitBackoffSeconds: 21600}
 	s := NewServiceWithConfig(nil, cfg)
 	if s.HTTPTimeout != 12*time.Second {
 		t.Errorf("HTTPTimeout = %s, want 12s from HTTP_TIMEOUT_SECONDS", s.HTTPTimeout)
 	}
 	if s.ErrorBackoff != 99*time.Second {
 		t.Errorf("ErrorBackoff = %s, want 99s from SCRAPE_ERROR_BACKOFF_SECONDS", s.ErrorBackoff)
+	}
+	if s.RateLimitBackoff != 21600*time.Second {
+		t.Errorf("RateLimitBackoff = %s, want 21600s from LINKEDIN_RATE_LIMIT_BACKOFF_SECONDS", s.RateLimitBackoff)
 	}
 }
 
@@ -67,7 +70,7 @@ func TestRunTick_SuccessSetsLastScrapedAndClearsBackoff(t *testing.T) {
 	ctx := t.Context()
 	if _, err := pool.Exec(`
 		UPDATE scraper_settings
-		SET last_scraped_at = NULL, next_eligible_at = now() + interval '1 hour'
+		SET last_scraped_at = NULL, next_eligible_at = NULL
 		WHERE job_source = 'LINKEDIN'
 	`); err != nil {
 		t.Errorf("cadence columns are required: %v", err)
@@ -758,6 +761,132 @@ func TestRunFullScrape_DebugForceStillSkipsDisabledAndTakesLock(t *testing.T) {
 	}
 }
 
+func TestRunTick_LinkedIn429ExhaustedStopsAndCoolsDownSixHours(t *testing.T) {
+	pool := cadencePool(t)
+	ctx := t.Context()
+	queries, err := json.Marshal([]map[string]string{
+		{"keywords": "IT Help Desk", "location": "101076143"},
+		{"keywords": "Application Support", "location": "101076143"},
+	})
+	if err != nil {
+		t.Fatalf("marshal queries: %v", err)
+	}
+	if _, err := pool.Exec(`
+		UPDATE scraper_settings
+		SET search_queries = $1::json, last_scraped_at = NULL, next_eligible_at = NULL
+		WHERE job_source = 'LINKEDIN'
+	`, queries); err != nil {
+		t.Fatalf("configure LinkedIn: %v", err)
+	}
+
+	client, hits, restore := interceptLinkedIn(t, func(w http.ResponseWriter, _ *http.Request) {
+		w.WriteHeader(http.StatusTooManyRequests)
+	})
+	defer restore()
+
+	s := NewService(pool)
+	s.HTTPClient = client
+	s.RateLimitBackoff = 6 * time.Hour
+	before := time.Now().UTC().Add(-2 * time.Second)
+	result, err := s.RunTick(ctx, TickInput{Force: true})
+	after := time.Now().UTC().Add(6 * time.Hour).Add(2 * time.Second)
+	if err != nil {
+		t.Fatalf("RunTick: %v", err)
+	}
+	if result.Status != "error" {
+		t.Errorf("status = %q, want error after exhausted 429", result.Status)
+	}
+	if *hits != 5 {
+		t.Errorf("hits = %d, want 5 attempts on the first query only", *hits)
+	}
+
+	var next sql.NullTime
+	if err := pool.QueryRow(`
+		SELECT next_eligible_at FROM scraper_settings WHERE job_source = 'LINKEDIN'
+	`).Scan(&next); err != nil {
+		t.Fatalf("read next_eligible_at: %v", err)
+	}
+	if !next.Valid {
+		t.Fatal("exhausted 429 must set next_eligible_at")
+	}
+	got := next.Time.UTC()
+	wantLow := before.Add(6 * time.Hour)
+	if got.Before(wantLow) || got.After(after) {
+		t.Errorf("next_eligible_at %s want now+6h in [%s, %s]", got, wantLow, after)
+	}
+}
+
+func TestRunTick_ForceSkipsLinkedInDuringRateLimitCooldown(t *testing.T) {
+	pool := cadencePool(t)
+	ctx := t.Context()
+	if _, err := pool.Exec(`
+		UPDATE scraper_settings
+		SET last_scraped_at = NULL, next_eligible_at = now() + interval '6 hours'
+		WHERE job_source = 'LINKEDIN'
+	`); err != nil {
+		t.Fatalf("configure LinkedIn cooldown: %v", err)
+	}
+
+	client, hits, restore := interceptLinkedIn(t, linkedInFixtureHandler(t, 200))
+	defer restore()
+
+	s := NewService(pool)
+	s.HTTPClient = client
+	result, err := s.RunTick(ctx, TickInput{Force: true, JobSource: "LINKEDIN"})
+	if err != nil {
+		t.Fatalf("RunTick: %v", err)
+	}
+	if *hits != 0 {
+		t.Errorf("force during LinkedIn cooldown must not send HTTP, hits=%d status=%s", *hits, result.Status)
+	}
+}
+
+func TestRunTick_LinkedIn429CancelPersistsRateLimitCooldown(t *testing.T) {
+	pool := cadencePool(t)
+	if _, err := pool.Exec(`
+		UPDATE scraper_settings
+		SET last_scraped_at = NULL, next_eligible_at = NULL
+		WHERE job_source = 'LINKEDIN'
+	`); err != nil {
+		t.Fatalf("configure LinkedIn: %v", err)
+	}
+
+	client, _, restore := interceptLinkedIn(t, func(w http.ResponseWriter, _ *http.Request) {
+		w.WriteHeader(http.StatusTooManyRequests)
+	})
+	defer restore()
+
+	ctx, cancel := context.WithCancel(t.Context())
+	s := NewService(pool)
+	s.HTTPClient = client
+	s.RateLimitBackoff = 6 * time.Hour
+	s.Sleep = func(context.Context, time.Duration) error {
+		cancel()
+		return context.Canceled
+	}
+	before := time.Now().UTC().Add(-2 * time.Second)
+	_, err := s.RunTick(ctx, TickInput{Force: true})
+	after := time.Now().UTC().Add(6 * time.Hour).Add(2 * time.Second)
+	if err != nil {
+		t.Fatalf("RunTick: %v", err)
+	}
+
+	var next sql.NullTime
+	if err := pool.QueryRow(`
+		SELECT next_eligible_at FROM scraper_settings WHERE job_source = 'LINKEDIN'
+	`).Scan(&next); err != nil {
+		t.Fatalf("read next_eligible_at: %v", err)
+	}
+	if !next.Valid {
+		t.Fatal("canceled 429 wait must still persist next_eligible_at")
+	}
+	got := next.Time.UTC()
+	wantLow := before.Add(6 * time.Hour)
+	if got.Before(wantLow) || got.After(after) {
+		t.Errorf("next_eligible_at %s want now+6h in [%s, %s]", got, wantLow, after)
+	}
+}
+
 func cadencePool(t *testing.T) *sql.DB {
 	t.Helper()
 	pool := pgtest.Open(t)
@@ -770,14 +899,17 @@ func cadencePool(t *testing.T) *sql.DB {
 	}
 	oldSleep := sleepBetween
 	oldPause := linkedInPagePause
-	oldRetryInitial := linkedInRetryInitial
+	oldSearchRetry := linkedInSearchRetryInitial
+	oldDetailRetry := linkedInDetailRetryInitial
 	sleepBetween = 0
 	linkedInPagePause = 0
-	linkedInRetryInitial = 0
+	linkedInSearchRetryInitial = 0
+	linkedInDetailRetryInitial = 0
 	t.Cleanup(func() {
 		sleepBetween = oldSleep
 		linkedInPagePause = oldPause
-		linkedInRetryInitial = oldRetryInitial
+		linkedInSearchRetryInitial = oldSearchRetry
+		linkedInDetailRetryInitial = oldDetailRetry
 	})
 	queries, err := json.Marshal([]map[string]string{
 		{"keywords": "IT Help Desk", "location": "101076143"},
