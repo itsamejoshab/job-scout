@@ -205,8 +205,26 @@ func (a *Activities) get_job_description(ctx context.Context, in DetailFetchInpu
 		}
 	}()
 
+	if source == db.SourceLinkedIn {
+		settings, err := db.GetScraperSettings(ctx, a.DB, source)
+		if err != nil {
+			return DetailFetchResult{}, err
+		}
+		if settings != nil && settings.NextEligibleAt != nil && time.Now().Before(*settings.NextEligibleAt) {
+			return DetailFetchResult{LockBusy: true}, nil
+		}
+	}
+
 	description, err := a.Scraper.FetchJobDescription(ctx, in.JobURL)
 	if err != nil || strings.TrimSpace(description) == "" {
+		if source == db.SourceLinkedIn && scraper.IsLinkedInRateLimited(err) {
+			next := time.Now().Add(a.Scraper.LinkedInRateLimitBackoff())
+			writeCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 15*time.Second)
+			defer cancel()
+			if markErr := db.MarkScrapeFailure(writeCtx, a.DB, source, next); markErr != nil {
+				slog.Error("mark linkedin detail rate limit failed", "err", markErr)
+			}
+		}
 		return DetailFetchResult{FetchFailed: true}, nil
 	}
 	return DetailFetchResult{Description: description}, nil

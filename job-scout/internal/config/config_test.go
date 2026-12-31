@@ -144,6 +144,7 @@ func TestNotifyWebhookTarget_IsTrimmedURL(t *testing.T) {
 func TestLoad_HTTPTimeoutAndScrapeBackoffDefaults(t *testing.T) {
 	t.Setenv("HTTP_TIMEOUT_SECONDS", "")
 	t.Setenv("SCRAPE_ERROR_BACKOFF_SECONDS", "")
+	t.Setenv("LINKEDIN_RATE_LIMIT_BACKOFF_SECONDS", "")
 
 	cfg := Load()
 	if cfg.HTTPTimeoutSeconds != 30 {
@@ -151,6 +152,9 @@ func TestLoad_HTTPTimeoutAndScrapeBackoffDefaults(t *testing.T) {
 	}
 	if cfg.ScrapeErrorBackoffSeconds != 300 {
 		t.Errorf("SCRAPE_ERROR_BACKOFF_SECONDS default = %d, want 300", cfg.ScrapeErrorBackoffSeconds)
+	}
+	if cfg.LinkedInRateLimitBackoffSeconds != 21600 {
+		t.Errorf("LINKEDIN_RATE_LIMIT_BACKOFF_SECONDS default = %d, want 21600", cfg.LinkedInRateLimitBackoffSeconds)
 	}
 }
 
@@ -164,6 +168,14 @@ func TestLoad_HTTPTimeoutAndScrapeBackoffFromEnv(t *testing.T) {
 	}
 	if cfg.ScrapeErrorBackoffSeconds != 120 {
 		t.Errorf("SCRAPE_ERROR_BACKOFF_SECONDS = %d, want 120", cfg.ScrapeErrorBackoffSeconds)
+	}
+}
+
+func TestLoad_LinkedInRateLimitBackoffFromEnv(t *testing.T) {
+	t.Setenv("LINKEDIN_RATE_LIMIT_BACKOFF_SECONDS", "7200")
+	cfg := Load()
+	if cfg.LinkedInRateLimitBackoffSeconds != 7200 {
+		t.Errorf("LINKEDIN_RATE_LIMIT_BACKOFF_SECONDS = %d, want 7200", cfg.LinkedInRateLimitBackoffSeconds)
 	}
 }
 

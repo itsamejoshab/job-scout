@@ -31,10 +31,16 @@ func TestIsDue_MatchesSpecArithmetic(t *testing.T) {
 			want:  false,
 		},
 		{
-			name:  "enabled force ignores interval and backoff",
-			p:     ProviderCadence{Source: "LINKEDIN", Enabled: true, ScrapeIntervalSeconds: interval, LastScrapedAt: ptrTime(now), NextEligibleAt: ptrTime(future)},
+			name:  "enabled force ignores interval",
+			p:     ProviderCadence{Source: "INDEED", Enabled: true, ScrapeIntervalSeconds: interval, LastScrapedAt: ptrTime(now), NextEligibleAt: ptrTime(future)},
 			force: true,
 			want:  true,
+		},
+		{
+			name:  "linkedin force still honors future backoff",
+			p:     ProviderCadence{Source: "LINKEDIN", Enabled: true, ScrapeIntervalSeconds: interval, LastScrapedAt: ptrTime(now), NextEligibleAt: ptrTime(future)},
+			force: true,
+			want:  false,
 		},
 		{
 			name: "enabled never scraped no backoff",

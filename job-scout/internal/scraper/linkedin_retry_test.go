@@ -267,9 +267,47 @@ func TestFetchJobDescription_Retries429(t *testing.T) {
 func TestLinkedInRetryWait_UsesBackoffWithoutHeader(t *testing.T) {
 	restore := stubLinkedInRetryDelays(t, 4*time.Second, 60*time.Second)
 	defer restore()
-	got := linkedInRetryWait(http.Header{}, 4*time.Second)
+	got := linkedInRetryWait(http.Header{}, 4*time.Second, 60*time.Second)
 	if got != 4*time.Second {
 		t.Errorf("wait = %s, want 4s", got)
+	}
+}
+
+func TestLinkedInScrapePage_Search429UsesLongExponentialWaits(t *testing.T) {
+	oldHeartbeat := linkedInRetryHeartbeat
+	linkedInRetryHeartbeat = 0
+	t.Cleanup(func() { linkedInRetryHeartbeat = oldHeartbeat })
+
+	var hits atomic.Int32
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		hits.Add(1)
+		w.WriteHeader(http.StatusTooManyRequests)
+	}))
+	t.Cleanup(srv.Close)
+
+	var waits []time.Duration
+	s := NewLinkedIn(db.ScraperSettings{PagesToScrape: 1})
+	s.client = srv.Client()
+	s.sleep = func(_ context.Context, d time.Duration) error {
+		waits = append(waits, d)
+		return nil
+	}
+
+	_, _, err := s.scrapePage(t.Context(), srv.URL)
+	if err == nil || err.Error() != "linkedin returned status 429" {
+		t.Fatalf("err = %v, want linkedin returned status 429", err)
+	}
+	if hits.Load() != 5 {
+		t.Errorf("GET hits = %d, want 5 attempts", hits.Load())
+	}
+	want := []time.Duration{2 * time.Minute, 4 * time.Minute, 8 * time.Minute, 16 * time.Minute}
+	if len(waits) != len(want) {
+		t.Fatalf("retry waits = %v, want %v", waits, want)
+	}
+	for i := range want {
+		if waits[i] != want[i] {
+			t.Errorf("wait[%d] = %s, want %s", i, waits[i], want[i])
+		}
 	}
 }
 
@@ -375,15 +413,21 @@ func linkedInSearchFixture(t *testing.T) []byte {
 
 func stubLinkedInRetryDelays(t *testing.T, initial, maxWait time.Duration) func() {
 	t.Helper()
-	oldInitial := linkedInRetryInitial
-	oldMax := linkedInRetryMaxWait
+	oldSearchInitial := linkedInSearchRetryInitial
+	oldSearchMax := linkedInSearchRetryMaxWait
+	oldDetailInitial := linkedInDetailRetryInitial
+	oldDetailMax := linkedInDetailRetryMaxWait
 	oldChunk := linkedInRetryHeartbeat
-	linkedInRetryInitial = initial
-	linkedInRetryMaxWait = maxWait
+	linkedInSearchRetryInitial = initial
+	linkedInSearchRetryMaxWait = maxWait
+	linkedInDetailRetryInitial = initial
+	linkedInDetailRetryMaxWait = maxWait
 	linkedInRetryHeartbeat = 0
 	return func() {
-		linkedInRetryInitial = oldInitial
-		linkedInRetryMaxWait = oldMax
+		linkedInSearchRetryInitial = oldSearchInitial
+		linkedInSearchRetryMaxWait = oldSearchMax
+		linkedInDetailRetryInitial = oldDetailInitial
+		linkedInDetailRetryMaxWait = oldDetailMax
 		linkedInRetryHeartbeat = oldChunk
 	}
 }
