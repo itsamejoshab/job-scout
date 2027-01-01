@@ -22,7 +22,7 @@ import (
 )
 
 func TestNewServiceWithConfig_CopiesTimeoutAndBackoff(t *testing.T) {
-	cfg := config.Config{HTTPTimeoutSeconds: 12, ScrapeErrorBackoffSeconds: 99, LinkedInRateLimitBackoffSeconds: 21600}
+	cfg := config.Config{HTTPTimeoutSeconds: 12, ScrapeErrorBackoffSeconds: 99, LinkedInRateLimitBackoffSeconds: 21600, ScrapePersistTimeoutSeconds: 60}
 	s := NewServiceWithConfig(nil, cfg)
 	if s.HTTPTimeout != 12*time.Second {
 		t.Errorf("HTTPTimeout = %s, want 12s from HTTP_TIMEOUT_SECONDS", s.HTTPTimeout)
@@ -32,6 +32,12 @@ func TestNewServiceWithConfig_CopiesTimeoutAndBackoff(t *testing.T) {
 	}
 	if s.RateLimitBackoff != 21600*time.Second {
 		t.Errorf("RateLimitBackoff = %s, want 21600s from LINKEDIN_RATE_LIMIT_BACKOFF_SECONDS", s.RateLimitBackoff)
+	}
+	if s.PersistTimeout != 60*time.Second {
+		t.Errorf("PersistTimeout = %s, want 60s from SCRAPE_PERSIST_TIMEOUT_SECONDS", s.PersistTimeout)
+	}
+	if NewService(nil).persistTimeout() != 60*time.Second {
+		t.Errorf("default persist timeout = %s, want 60s", NewService(nil).persistTimeout())
 	}
 }
 

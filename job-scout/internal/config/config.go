@@ -33,6 +33,7 @@ type Config struct {
 	NotifyWebhookToken string
 
 	HTTPTimeoutSeconds              int
+	ScrapePersistTimeoutSeconds     int
 	ScrapeErrorBackoffSeconds       int
 	LinkedInRateLimitBackoffSeconds int
 	NotifyMaxJobs                   int
@@ -233,6 +234,7 @@ func Load() Config {
 		NotifyWebhookURL:                strings.TrimSpace(getenv("NOTIFY_WEBHOOK_URL", "")),
 		NotifyWebhookToken:              trimEnvQuotes(getenv("NOTIFY_WEBHOOK_TOKEN", "")),
 		HTTPTimeoutSeconds:              getenvInt("HTTP_TIMEOUT_SECONDS", 30),
+		ScrapePersistTimeoutSeconds:     getenvInt("SCRAPE_PERSIST_TIMEOUT_SECONDS", 60),
 		ScrapeErrorBackoffSeconds:       getenvInt("SCRAPE_ERROR_BACKOFF_SECONDS", 300),
 		LinkedInRateLimitBackoffSeconds: getenvInt("LINKEDIN_RATE_LIMIT_BACKOFF_SECONDS", 21600),
 		NotifyMaxJobs:                   getenvInt("NOTIFY_MAX_JOBS", 25),

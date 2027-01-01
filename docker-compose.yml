@@ -46,6 +46,7 @@ services:
     environment:
       TEMPORAL_ADDRESS: temporal:7233
       TZ: America/New_York
+      SCRAPE_PERSIST_TIMEOUT_SECONDS: ${SCRAPE_PERSIST_TIMEOUT_SECONDS:-60}
     depends_on:
       temporal:
         condition: service_healthy
@@ -73,6 +74,7 @@ services:
     environment:
       TEMPORAL_ADDRESS: temporal:7233
       TZ: America/New_York
+      SCRAPE_PERSIST_TIMEOUT_SECONDS: ${SCRAPE_PERSIST_TIMEOUT_SECONDS:-60}
     depends_on:
       temporal:
         condition: service_healthy
