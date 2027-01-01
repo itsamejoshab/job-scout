@@ -1,14 +1,16 @@
 # Quick start
 
-This guide starts Job Scout on your computer. You do not need to read the Go code.
+This guide starts Job Scout on your computer or Synology NAS. You do not need to read the Go code.
 
-GitHub does not show tabs. Open **one** section below: Windows, macOS, or Linux (Raspberry Pi). Follow only that section.
+GitHub does not show tabs. Open **one** section below: Windows, macOS, Linux (Raspberry Pi), or Synology NAS. Follow only that section.
 
 When the stack is up:
 
 - Live operator UI: http://localhost:5173
 - API and embedded UI: http://localhost:8001
 - Temporal UI: http://localhost:8082
+
+On a Synology NAS, use the embedded UI at `http://NAS_IP:8001`.
 
 ---
 
@@ -264,13 +266,82 @@ Replace `PI_IP` with the first address from `hostname -I`.
 
 </details>
 
+<details>
+<summary><strong>Synology NAS</strong></summary>
+
+Use a 64-bit Synology with Container Manager. Temporal plus Postgres wants 4 GB RAM or more. 8 GB is better.
+
+The NAS build needs the whole repo, including `job-scout/Dockerfile` and `config/dynamicconfig/`. Uploading only a compose file is not enough.
+
+### 1. Copy the project
+
+Copy this repository to a share such as `/volume1/docker/job-scout`. File Station or `git clone` over SSH both work.
+
+### 2. Use the Synology compose file
+
+Container Manager looks for `docker-compose.yml` in the project folder. On the NAS, replace that file with the Synology copy. In File Station, copy `docker-compose.synology.yml` over `docker-compose.yml`. Over SSH:
+
+```bash
+cd /volume1/docker/job-scout
+cp docker-compose.synology.yml docker-compose.yml
+```
+
+Open `docker-compose.yml` and replace every `CHANGE_ME` value:
+
+- `POSTGRES_PASSWORD` — set the same password in all three places
+- `CHANGE_ME_NAS_IP` — the NAS LAN address, used by Temporal UI links
+
+Optional:
+
+- `NOTIFY_WEBHOOK_URL` and `NOTIFY_WEBHOOK_TOKEN`
+- `APIFY_API_TOKEN`
+
+Leave those empty to run without notifications or Apify scrapers.
+
+Postgres stores its password on first start. Set `POSTGRES_PASSWORD` before you build the project.
+
+### 3. Create the Container Manager project
+
+1. Open **Container Manager**.
+2. Open **Project**, then **Create**.
+3. Set the project name to `job-scout`.
+4. Set the path to `/volume1/docker/job-scout`.
+5. Choose the existing `docker-compose.yml`.
+6. Finish the wizard. If the project does not start, use **Action → Build**, then **Start**.
+
+The first build compiles the app on the NAS. That can take several minutes.
+
+SSH also works:
+
+```bash
+cd /volume1/docker/job-scout
+sudo docker compose up -d --build
+```
+
+### 4. Check that it is up
+
+On a computer on the same network, open:
+
+- Job Scout: `http://NAS_IP:8001`
+- Temporal UI: `http://NAS_IP:8082`
+
+`http://NAS_IP:8001/api/v0/health` must return a success response.
+
+If a webhook runs on another device, put that device IP in `NOTIFY_WEBHOOK_URL`. `localhost` on the NAS is the NAS itself.
+
+### 5. Update later
+
+Copy or `git pull` the new code into the same folder. Keep `data/postgres`. A pull can restore the original `docker-compose.yml`, so copy `docker-compose.synology.yml` over it again and refill the `CHANGE_ME` values. Then build and start the project again. Container Manager **Clean** removes containers. It leaves the bind-mounted Postgres folder in place.
+
+</details>
+
 ---
 
 ## Run a scrape and a notify (optional)
 
 Do this after the health check. This is a manual check. Automated tests must not POST to a live webhook.
 
-Open the live operator UI at http://localhost:5173. On a Raspberry Pi, use `http://PI_IP:5173` or the embedded UI at `http://PI_IP:8001`. Use the dashboard buttons to start a forced scrape or a notify pass. The page shows the workflow ID and a direct Temporal UI link. It polls until the workflow finishes, then refreshes its statistics and jobs. A finished scrape workflow does not prove that every provider scrape succeeded. Check the provider card and its last-scraped value.
+Open the live operator UI at http://localhost:5173. On a Raspberry Pi, use `http://PI_IP:5173` or the embedded UI at `http://PI_IP:8001`. On a Synology NAS, use `http://NAS_IP:8001`. Use the dashboard buttons to start a forced scrape or a notify pass. The page shows the workflow ID and a direct Temporal UI link. It polls until the workflow finishes, then refreshes its statistics and jobs. A finished scrape workflow does not prove that every provider scrape succeeded. Check the provider card and its last-scraped value.
 
 You can also use the API:
 
@@ -325,7 +396,7 @@ Scheduled scrape (default every 10 minutes) and notify (default 07:39, 17:39, an
 
 ## Operator API
 
-The API base is `http://localhost:8001/api/v0`. On a Raspberry Pi, replace `localhost` with `PI_IP`.
+The API base is `http://localhost:8001/api/v0`. On a Raspberry Pi, replace `localhost` with `PI_IP`. On a Synology NAS, replace `localhost` with `NAS_IP`.
 
 Read paths:
 

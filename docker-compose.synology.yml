@@ -1,0 +1,157 @@
+# Synology Container Manager stack for Job Scout.
+# Copy this file to docker-compose.yml in the project folder on the NAS,
+# then replace every CHANGE_ME value before the first start.
+# Keep POSTGRES_PASSWORD the same in the three places it appears.
+# Do not commit a filled copy of this file.
+
+x-default-logging: &default-logging
+  driver: "json-file"
+  options:
+    max-size: "10m"
+    max-file: "3"
+
+# Fill secrets and optional tokens once. API and worker both use this block.
+x-job-scout-environment: &job-scout-environment
+  POSTGRES_USER: job
+  POSTGRES_PASSWORD: "CHANGE_ME"
+  POSTGRES_HOST: postgres
+  POSTGRES_PORT: "5432"
+  POSTGRES_DB: jobsearch
+  TEMPORAL_ADDRESS: temporal:7233
+  TEMPORAL_UI_ADDRESS: "http://CHANGE_ME_NAS_IP:8082"
+  REPORTING_TIMEZONE: America/New_York
+  API_PORT: "8000"
+  TZ: America/New_York
+  NOTIFY_WEBHOOK_URL: ""
+  NOTIFY_WEBHOOK_TOKEN: ""
+  SCRAPE_SCHEDULE_SECONDS: "600"
+  NOTIFY_CRON: "39 7,17,20 * * *"
+  DEBUG: "0"
+  SCRAPE_ERROR_BACKOFF_SECONDS: "300"
+  LINKEDIN_RATE_LIMIT_BACKOFF_SECONDS: "21600"
+  NOTIFY_MAX_JOBS: "25"
+  NOTIFY_CLAIM_TIMEOUT_SECONDS: "900"
+  HTTP_TIMEOUT_SECONDS: "30"
+  APIFY_API_TOKEN: ""
+  APIFY_MONTHLY_BUDGET_USD: "1.00"
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: job-scout-postgres
+    environment:
+      POSTGRES_USER: job
+      POSTGRES_PASSWORD: "CHANGE_ME"
+      POSTGRES_DB: jobsearch
+      PGDATA: /var/lib/postgresql/data/pgdata
+    volumes:
+      - ./data/postgres:/var/lib/postgresql/data/pgdata:rw
+    networks:
+      - backend
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U job -d jobsearch"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 10s
+    restart: unless-stopped
+    shm_size: "256mb"
+    logging: *default-logging
+
+  job-scout-api:
+    container_name: job-scout-api
+    image: job-scout:local
+    build:
+      context: ./job-scout
+      dockerfile: Dockerfile
+    command: ["api"]
+    environment: *job-scout-environment
+    depends_on:
+      temporal:
+        condition: service_healthy
+      postgres:
+        condition: service_healthy
+    ports:
+      - "8001:8000"
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://localhost:8000/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 30s
+    restart: unless-stopped
+    networks:
+      - backend
+    logging: *default-logging
+
+  job-scout-worker:
+    container_name: job-scout-worker
+    image: job-scout:local
+    build:
+      context: ./job-scout
+      dockerfile: Dockerfile
+    command: ["worker"]
+    environment: *job-scout-environment
+    depends_on:
+      temporal:
+        condition: service_healthy
+      postgres:
+        condition: service_healthy
+      job-scout-api:
+        condition: service_started
+    restart: unless-stopped
+    networks:
+      - backend
+    logging: *default-logging
+
+  temporal:
+    container_name: job-scout-temporal
+    image: temporalio/auto-setup:1.29.2
+    restart: unless-stopped
+    environment:
+      - DB=postgres12
+      - DB_PORT=5432
+      - AUTO_SETUP=true
+      - ENABLE_ES=false
+      - POSTGRES_USER=job
+      - POSTGRES_PWD=CHANGE_ME
+      - POSTGRES_SEEDS=postgres
+      - DYNAMIC_CONFIG_FILE_PATH=config/dynamicconfig/development.yaml
+      - TEMPORAL_ADDRESS=temporal:7233
+      - TEMPORAL_CLI_ADDRESS=temporal:7233
+      - TZ=America/New_York
+    volumes:
+      - ./config/dynamicconfig:/etc/temporal/config/dynamicconfig
+    depends_on:
+      postgres:
+        condition: service_healthy
+    networks:
+      - backend
+    healthcheck:
+      test: ["CMD", "temporal", "operator", "cluster", "health", "--address", "temporal:7233"]
+      interval: 10s
+      timeout: 10s
+      retries: 5
+      start_period: 30s
+    logging: *default-logging
+
+  temporal-ui:
+    container_name: job-scout-temporal-ui
+    image: temporalio/ui:2.42.1
+    restart: unless-stopped
+    environment:
+      - TEMPORAL_ADDRESS=temporal:7233
+      - TEMPORAL_CORS_ORIGINS=http://CHANGE_ME_NAS_IP:8082
+      - TZ=America/New_York
+    depends_on:
+      - temporal
+    ports:
+      - "8082:8080"
+    networks:
+      - backend
+    logging: *default-logging
+
+networks:
+  backend:
+    name: job-scout-backend
+    driver: bridge
