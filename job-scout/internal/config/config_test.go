@@ -145,6 +145,7 @@ func TestLoad_HTTPTimeoutAndScrapeBackoffDefaults(t *testing.T) {
 	t.Setenv("HTTP_TIMEOUT_SECONDS", "")
 	t.Setenv("SCRAPE_ERROR_BACKOFF_SECONDS", "")
 	t.Setenv("LINKEDIN_RATE_LIMIT_BACKOFF_SECONDS", "")
+	t.Setenv("SCRAPE_PERSIST_TIMEOUT_SECONDS", "")
 
 	cfg := Load()
 	if cfg.HTTPTimeoutSeconds != 30 {
@@ -156,11 +157,15 @@ func TestLoad_HTTPTimeoutAndScrapeBackoffDefaults(t *testing.T) {
 	if cfg.LinkedInRateLimitBackoffSeconds != 21600 {
 		t.Errorf("LINKEDIN_RATE_LIMIT_BACKOFF_SECONDS default = %d, want 21600", cfg.LinkedInRateLimitBackoffSeconds)
 	}
+	if cfg.ScrapePersistTimeoutSeconds != 60 {
+		t.Errorf("SCRAPE_PERSIST_TIMEOUT_SECONDS default = %d, want 60", cfg.ScrapePersistTimeoutSeconds)
+	}
 }
 
 func TestLoad_HTTPTimeoutAndScrapeBackoffFromEnv(t *testing.T) {
 	t.Setenv("HTTP_TIMEOUT_SECONDS", "45")
 	t.Setenv("SCRAPE_ERROR_BACKOFF_SECONDS", "120")
+	t.Setenv("SCRAPE_PERSIST_TIMEOUT_SECONDS", "90")
 
 	cfg := Load()
 	if cfg.HTTPTimeoutSeconds != 45 {
@@ -168,6 +173,9 @@ func TestLoad_HTTPTimeoutAndScrapeBackoffFromEnv(t *testing.T) {
 	}
 	if cfg.ScrapeErrorBackoffSeconds != 120 {
 		t.Errorf("SCRAPE_ERROR_BACKOFF_SECONDS = %d, want 120", cfg.ScrapeErrorBackoffSeconds)
+	}
+	if cfg.ScrapePersistTimeoutSeconds != 90 {
+		t.Errorf("SCRAPE_PERSIST_TIMEOUT_SECONDS = %d, want 90", cfg.ScrapePersistTimeoutSeconds)
 	}
 }
 

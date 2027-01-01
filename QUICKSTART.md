@@ -295,8 +295,9 @@ Optional:
 
 - `NOTIFY_WEBHOOK_URL` and `NOTIFY_WEBHOOK_TOKEN`
 - `APIFY_API_TOKEN`
+- `SCRAPE_PERSIST_TIMEOUT_SECONDS` — seconds allowed to save scraped jobs. Default `60`. Raise this if Temporal shows `context deadline exceeded` after Apify already returned jobs.
 
-Leave those empty to run without notifications or Apify scrapers.
+Leave the webhook and Apify values empty to run without notifications or Apify scrapers.
 
 Postgres stores its password on first start. Set `POSTGRES_PASSWORD` before you build the project.
 

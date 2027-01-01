@@ -1,6 +1,7 @@
 package scraper
 
 import (
+	"context"
 	"os"
 	"testing"
 
@@ -10,6 +11,28 @@ import (
 
 func TestMain(m *testing.M) {
 	os.Exit(pgtest.Run(m))
+}
+
+func TestSaveJobs_StopsWhenPersistContextExpires(t *testing.T) {
+	pool := pgtest.Open(t)
+	if err := db.Migrate(pool); err != nil {
+		t.Fatalf("migrate: %v", err)
+	}
+	s := NewService(pool)
+	ctx, cancel := context.WithCancel(t.Context())
+	cancel()
+
+	saved, err := s.saveJobs(ctx, []JobData{{
+		Title: "IT Help Desk", Company: "Acme", Location: "Kansas",
+		JobURL: "https://www.linkedin.com/jobs/view/persist-expired/",
+		Source: db.SourceLinkedIn,
+	}})
+	if err == nil {
+		t.Fatal("expired persist context must stop saving remaining jobs")
+	}
+	if saved != 0 {
+		t.Errorf("saved = %d, want 0 after persist context expired", saved)
+	}
 }
 
 func TestSaveJobs_UsesSameUniquenessAndRemoteOR(t *testing.T) {

@@ -44,6 +44,7 @@ type Service struct {
 	db               *sql.DB
 	HTTPClient       *http.Client
 	HTTPTimeout      time.Duration
+	PersistTimeout   time.Duration
 	ErrorBackoff     time.Duration
 	RateLimitBackoff time.Duration
 	ApifyToken       string
@@ -60,6 +61,7 @@ func NewService(database *sql.DB) *Service {
 func NewServiceWithConfig(database *sql.DB, cfg config.Config) *Service {
 	s := NewService(database)
 	s.HTTPTimeout = time.Duration(cfg.HTTPTimeoutSeconds) * time.Second
+	s.PersistTimeout = time.Duration(cfg.ScrapePersistTimeoutSeconds) * time.Second
 	s.ErrorBackoff = time.Duration(cfg.ScrapeErrorBackoffSeconds) * time.Second
 	s.RateLimitBackoff = time.Duration(cfg.LinkedInRateLimitBackoffSeconds) * time.Second
 	s.ApifyToken = cfg.ApifyAPIToken
@@ -89,8 +91,15 @@ func (s *Service) LinkedInRateLimitBackoff() time.Duration {
 	return 6 * time.Hour
 }
 
-func persistCtx(ctx context.Context) (context.Context, context.CancelFunc) {
-	return context.WithTimeout(context.WithoutCancel(ctx), 15*time.Second)
+func (s *Service) persistTimeout() time.Duration {
+	if s.PersistTimeout > 0 {
+		return s.PersistTimeout
+	}
+	return 60 * time.Second
+}
+
+func (s *Service) persistCtx(ctx context.Context) (context.Context, context.CancelFunc) {
+	return context.WithTimeout(context.WithoutCancel(ctx), s.persistTimeout())
 }
 
 func linkedInCoolingDown(next *time.Time, now time.Time) bool {
@@ -497,12 +506,15 @@ func (s *Service) finishScrape(ctx context.Context, source db.JobSource, all []J
 		JobsCollected: len(all),
 		Message:       "persisting scraped jobs",
 	})
-	writeCtx, cancel := persistCtx(ctx)
-	defer cancel()
-	saved, err := s.saveJobs(writeCtx, all)
-	if err != nil {
-		return errResult(source, err), nil
+	saveCtx, saveCancel := s.persistCtx(ctx)
+	saved, saveErr := s.saveJobs(saveCtx, all)
+	saveCancel()
+	if saveErr != nil && scrapeErr == nil {
+		scrapeErr = saveErr
 	}
+
+	markCtx, markCancel := s.persistCtx(ctx)
+	defer markCancel()
 
 	now := s.now()
 	if scrapeErr != nil {
@@ -531,7 +543,7 @@ func (s *Service) finishScrape(ctx context.Context, source db.JobSource, all []J
 					_, next = ApifyBudgetPeriod(now)
 				}
 			}
-			if markErr := db.MarkScrapeFailure(writeCtx, s.db, source, next); markErr != nil {
+			if markErr := db.MarkScrapeFailure(markCtx, s.db, source, next); markErr != nil {
 				slog.Error("mark scrape failure failed", "err", markErr)
 			}
 		}
@@ -543,8 +555,13 @@ func (s *Service) finishScrape(ctx context.Context, source db.JobSource, all []J
 		return res, nil
 	}
 
-	if err := db.MarkScrapeSuccess(writeCtx, s.db, source, now); err != nil {
-		return errResult(source, err), nil
+	if err := db.MarkScrapeSuccess(markCtx, s.db, source, now); err != nil {
+		res := errResult(source, err)
+		res.ScrapedCount = len(all)
+		res.SavedCount = saved
+		res.DuplicateCount = len(all) - saved
+		res.SkippedCount = skipped
+		return res, nil
 	}
 
 	slog.Info("full scrape complete", "source", source, "scraped", len(all), "saved", saved, "skipped", skipped)
@@ -561,6 +578,9 @@ func (s *Service) finishScrape(ctx context.Context, source db.JobSource, all []J
 func (s *Service) saveJobs(ctx context.Context, jobs []JobData) (int, error) {
 	saved := 0
 	for _, j := range jobs {
+		if err := ctx.Err(); err != nil {
+			return saved, err
+		}
 		var desc *string
 		if j.Description != "" {
 			d := j.Description
@@ -579,6 +599,9 @@ func (s *Service) saveJobs(ctx context.Context, jobs []JobData) (int, error) {
 			SearchIntention: j.SearchIntention,
 		})
 		if err != nil {
+			if ctx.Err() != nil {
+				return saved, ctx.Err()
+			}
 			slog.Error("saving job failed", "title", j.Title, "err", err)
 			continue
 		}
