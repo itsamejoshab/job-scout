@@ -125,7 +125,7 @@ services:
 
   temporal-ui:
     container_name: temporal-ui
-    image: temporalio/ui:${TEMPORAL_UI_VERSION:-2.42.1}
+    image: temporalio/ui:${TEMPORAL_UI_VERSION:-2.61.0}
     restart: unless-stopped
     environment:
       - TEMPORAL_ADDRESS=temporal:7233

@@ -138,7 +138,7 @@ services:
 
   temporal-ui:
     container_name: job-scout-temporal-ui
-    image: temporalio/ui:2.42.1
+    image: temporalio/ui:2.61.0
     restart: unless-stopped
     environment:
       - TEMPORAL_ADDRESS=temporal:7233
